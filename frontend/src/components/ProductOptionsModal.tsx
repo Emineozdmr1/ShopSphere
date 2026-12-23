@@ -22,17 +22,24 @@ export default function ProductOptionsModal({
   const [error, setError] = useState("");
 
   function handleSubmit() {
-    if (product.colors && !selectedColor) {
+    // Renk seçimi yalnızca ürünün renk seçenekleri varsa zorunlu
+    if (product.colors && product.colors.length > 0 && !selectedColor) {
       setError("Lütfen bir renk seçiniz.");
       return;
     }
 
-    if (product.sizes && !selectedSize) {
+    // Beden seçimi yalnızca ürünün beden seçenekleri varsa zorunlu
+    if (product.sizes && product.sizes.length > 0 && !selectedSize) {
       setError("Lütfen bir beden seçiniz.");
       return;
     }
 
-    if (product.shoeSizes && !selectedShoeSize) {
+    // Ayakkabı numarası yalnızca ayakkabı numarası seçenekleri varsa zorunlu
+    if (
+      product.shoeSizes &&
+      product.shoeSizes.length > 0 &&
+      !selectedShoeSize
+    ) {
       setError("Lütfen ayakkabı numarası seçiniz.");
       return;
     }
@@ -104,7 +111,7 @@ export default function ProductOptionsModal({
             <div className="my-6 border-t border-gray-100" />
 
             {/* Renk seçimi */}
-            {product.colors && (
+            {product.colors && product.colors.length > 0 && (
               <div className="mb-6">
                 <p className="mb-3 text-sm font-medium text-[#252525]">
                   Renk
@@ -136,7 +143,7 @@ export default function ProductOptionsModal({
             )}
 
             {/* Beden seçimi */}
-            {product.sizes && (
+            {product.sizes && product.sizes.length > 0 && (
               <div className="mb-6">
                 <p className="mb-3 text-sm font-medium text-[#252525]">
                   Beden
@@ -165,7 +172,7 @@ export default function ProductOptionsModal({
             )}
 
             {/* Ayakkabı numarası */}
-            {product.shoeSizes && (
+            {product.shoeSizes && product.shoeSizes.length > 0 && (
               <div className="mb-6">
                 <p className="mb-3 text-sm font-medium text-[#252525]">
                   Numara

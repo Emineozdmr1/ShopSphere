@@ -1,0 +1,5 @@
+-- AlterTable
+ALTER TABLE "Product" ADD COLUMN     "colors" TEXT[] DEFAULT ARRAY[]::TEXT[],
+ADD COLUMN     "emoji" TEXT NOT NULL DEFAULT '🛍️',
+ADD COLUMN     "shoeSizes" INTEGER[] DEFAULT ARRAY[]::INTEGER[],
+ADD COLUMN     "sizes" TEXT[] DEFAULT ARRAY[]::TEXT[];

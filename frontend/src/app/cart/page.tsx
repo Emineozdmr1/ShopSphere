@@ -1,13 +1,78 @@
 
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useCart } from "@/components/CartContext";
-import { products } from "@/data/products";
+import type { Product } from "@/data/products";
+
+type ApiProduct = {
+  id: number;
+  slug: string;
+  title: string;
+  description: string;
+  price: number | string;
+  stock: number;
+  emoji: string;
+  colors: string[];
+  sizes: string[];
+  shoeSizes: number[];
+  category: {
+    name: string;
+  };
+};
 
 export default function CartPage() {
   const { cart, updateQuantity, removeFromCart } = useCart();
 
+  const [products, setProducts] = useState<Product[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Ürünleri backend API üzerinden getir
+  useEffect(() => {
+    async function getProducts() {
+      try {
+        const response = await fetch(
+          "http://localhost:4000/api/products",
+          {
+            cache: "no-store",
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error("Ürünler yüklenemedi.");
+        }
+
+        const apiProducts: ApiProduct[] = await response.json();
+
+        const mappedProducts: Product[] = apiProducts.map((product) => ({
+          id: product.id,
+          slug: product.slug,
+          title: product.title,
+          description: product.description,
+          price: Number(product.price),
+          stock: product.stock,
+          emoji: product.emoji,
+          colors: product.colors ?? [],
+          sizes: product.sizes ?? [],
+          shoeSizes: product.shoeSizes ?? [],
+          category: product.category.name,
+        }));
+
+        setProducts(mappedProducts);
+      } catch (err) {
+        console.error("Sepet ürünleri yüklenirken hata:", err);
+        setError("Ürün bilgileri yüklenemedi. Lütfen tekrar deneyiniz.");
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    getProducts();
+  }, []);
+
+  // Sepetteki ürünleri API'den gelen ürünlerle eşleştir
   const cartItems = cart.map((item) => {
     const product = products.find(
       (product) => product.id === item.productId
@@ -19,12 +84,14 @@ export default function CartPage() {
     };
   });
 
+  // Sepet toplam fiyatı
   const totalPrice = cartItems.reduce((total, item) => {
     if (!item.product) return total;
 
     return total + item.product.price * item.quantity;
   }, 0);
 
+  // Toplam ürün adedi
   const totalQuantity = cart.reduce(
     (total, item) => total + item.quantity,
     0
@@ -33,7 +100,6 @@ export default function CartPage() {
   return (
     <main className="min-h-screen bg-[#faf9f6] px-4 py-12 md:px-8 md:py-20">
       <div className="mx-auto max-w-7xl">
-
         {/* Breadcrumb */}
         <div className="flex items-center gap-2 text-sm text-gray-400">
           <Link href="/" className="transition hover:text-amber-600">
@@ -59,7 +125,7 @@ export default function CartPage() {
             </p>
           </div>
 
-          {cart.length > 0 && (
+          {!isLoading && !error && cart.length > 0 && (
             <p className="text-sm text-gray-500">
               <span className="font-semibold text-[#252525]">
                 {totalQuantity} ürün
@@ -69,8 +135,38 @@ export default function CartPage() {
           )}
         </div>
 
-        {/* Empty Cart */}
-        {cartItems.length === 0 ? (
+        {/* Loading */}
+        {isLoading ? (
+          <div className="mt-12 rounded-3xl border border-[#eee9e1] bg-white px-6 py-24 text-center">
+            <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-[#eee9e1] border-t-amber-600" />
+
+            <p className="mt-5 text-sm text-gray-500">
+              Sepetin hazırlanıyor...
+            </p>
+          </div>
+        ) : error ? (
+          /* Error */
+          <div className="mt-12 rounded-3xl border border-[#eee9e1] bg-white px-6 py-20 text-center">
+            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-red-50">
+              <span className="text-4xl">⚠️</span>
+            </div>
+
+            <h2 className="mt-6 text-xl font-semibold text-[#252525]">
+              Bir sorun oluştu
+            </h2>
+
+            <p className="mt-3 text-sm text-gray-500">{error}</p>
+
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-8 rounded-full bg-[#252525] px-8 py-4 text-sm font-medium text-white transition hover:bg-amber-600"
+            >
+              Tekrar Dene
+            </button>
+          </div>
+        ) : cartItems.length === 0 ? (
+          /* Empty Cart */
           <div className="mt-12 rounded-3xl border border-[#eee9e1] bg-white px-6 py-20 text-center md:py-28">
             <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-[#f5f1eb]">
               <span className="text-5xl">🛍️</span>
@@ -95,7 +191,6 @@ export default function CartPage() {
           </div>
         ) : (
           <div className="mt-12 grid items-start gap-8 lg:grid-cols-[1fr_380px]">
-
             {/* Cart Items */}
             <section className="space-y-5">
               <div className="rounded-2xl border border-[#eee9e1] bg-white px-6 py-5">
@@ -113,7 +208,6 @@ export default function CartPage() {
                     className="rounded-3xl border border-[#eee9e1] bg-white p-5 transition duration-300 hover:shadow-md sm:p-7"
                   >
                     <div className="flex flex-col gap-6 sm:flex-row">
-
                       {/* Product Visual */}
                       <Link
                         href={`/products/${item.product.slug}`}

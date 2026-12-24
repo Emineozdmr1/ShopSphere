@@ -24,6 +24,7 @@ type CartContextType = {
     quantity: number
   ) => void;
   removeFromCart: (productId: number, option: string) => void;
+  clearCart: () => void;
 };
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -34,7 +35,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
 
-  // Sayfa açıldığında sepeti localStorage üzerinden yükle
   useEffect(() => {
     try {
       const savedCart = localStorage.getItem(CART_STORAGE_KEY);
@@ -63,7 +63,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Sepet değiştiğinde localStorage içine kaydet
   useEffect(() => {
     if (!isLoaded) {
       return;
@@ -76,7 +75,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, [cart, isLoaded]);
 
-  // Ürün ekleme veya aynı varyantın adedini artırma
   function addToCart(productId: number, option = "Standart") {
     setCart((currentCart) => {
       const existingItem = currentCart.find(
@@ -102,7 +100,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
     });
   }
 
-  // Ürün adedini güncelleme
   function updateQuantity(
     productId: number,
     option: string,
@@ -121,13 +118,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
     );
   }
 
-  // Ürünü sepetten kaldırma
   function removeFromCart(productId: number, option: string) {
     setCart((currentCart) =>
       currentCart.filter(
         (item) => !(item.productId === productId && item.option === option)
       )
     );
+  }
+
+  function clearCart() {
+    setCart([]);
   }
 
   return (
@@ -137,6 +137,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         addToCart,
         updateQuantity,
         removeFromCart,
+        clearCart,
       }}
     >
       {children}

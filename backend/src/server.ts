@@ -1127,6 +1127,205 @@ app.get(
   },
 );
 
+/* -------------------- ORDERS API -------------------- */
+
+// Kullanıcının sipariş geçmişini getir
+app.get("/api/orders", authenticateUser, async (req, res) => {
+  try {
+    const orders = await prisma.order.findMany({
+      where: {
+        userId: req.userId!,
+      },
+      include: {
+        items: true,
+      },
+      orderBy: {
+        createdAt: "desc",
+      },
+    });
+
+    return res.status(200).json({
+      orders,
+    });
+  } catch (error) {
+    console.error("Siparişler getirilirken hata:", error);
+
+    return res.status(500).json({
+      message: "Sipariş geçmişiniz alınamadı.",
+    });
+  }
+});
+
+// Yeni sipariş oluştur
+app.post("/api/orders", authenticateUser, async (req, res) => {
+  try {
+    const { addressId, items } = req.body;
+
+    if (
+      !Number.isInteger(addressId) ||
+      addressId <= 0 ||
+      !Array.isArray(items) ||
+      items.length === 0 ||
+      items.length > 50
+    ) {
+      return res.status(400).json({
+        message: "Geçerli bir teslimat adresi ve ürün listesi gönderin.",
+      });
+    }
+
+    // Sepet verilerini doğrula
+    for (const item of items) {
+      if (
+        !Number.isInteger(item.productId) ||
+        item.productId <= 0 ||
+        !Number.isInteger(item.quantity) ||
+        item.quantity <= 0 ||
+        item.quantity > 100 ||
+        typeof item.option !== "string" ||
+        item.option.length > 200
+      ) {
+        return res.status(400).json({
+          message: "Sipariş ürünlerinden biri geçersiz.",
+        });
+      }
+    }
+
+    // Adresin bu kullanıcıya ait olduğunu doğrula
+    const address = await prisma.address.findFirst({
+      where: {
+        id: addressId,
+        userId: req.userId!,
+      },
+    });
+
+    if (!address) {
+      return res.status(404).json({
+        message: "Teslimat adresi bulunamadı.",
+      });
+    }
+
+    // Sipariş numarası
+    const orderNumber = `SS-${Date.now()}-${Math.floor(
+      Math.random() * 100000,
+    )}`;
+
+    const order = await prisma.$transaction(async (tx) => {
+      let subtotalInCents = 0;
+
+      const orderItems = [];
+
+      for (const item of items) {
+        const product = await tx.product.findFirst({
+          where: {
+            id: item.productId,
+            isActive: true,
+          },
+        });
+
+        if (!product) {
+          throw new Error(`PRODUCT_NOT_FOUND:${item.productId}`);
+        }
+
+        // Stok kontrolü ve stok düşme işlemi
+        const stockUpdate = await tx.product.updateMany({
+          where: {
+            id: product.id,
+            isActive: true,
+            stock: {
+              gte: item.quantity,
+            },
+          },
+          data: {
+            stock: {
+              decrement: item.quantity,
+            },
+          },
+        });
+
+        if (stockUpdate.count !== 1) {
+          throw new Error(`INSUFFICIENT_STOCK:${product.title}`);
+        }
+
+        // Fiyatı veritabanından al
+        const unitPriceInCents = Math.round(
+          Number(product.price) * 100,
+        );
+
+        const lineTotalInCents =
+          unitPriceInCents * item.quantity;
+
+        subtotalInCents += lineTotalInCents;
+
+        orderItems.push({
+          productId: product.id,
+          productTitle: product.title,
+          productSlug: product.slug,
+          selectedOption: item.option || "Standart",
+          unitPrice: unitPriceInCents / 100,
+          quantity: item.quantity,
+          lineTotal: lineTotalInCents / 100,
+        });
+      }
+
+      // Şimdilik kargo ücretsiz
+      const shippingCostInCents = 0;
+      const totalInCents =
+        subtotalInCents + shippingCostInCents;
+
+      return tx.order.create({
+        data: {
+          orderNumber,
+          userId: req.userId!,
+          subtotal: subtotalInCents / 100,
+          shippingCost: shippingCostInCents / 100,
+          total: totalInCents / 100,
+
+          recipientName: address.recipientName,
+          phone: address.phone,
+          city: address.city,
+          district: address.district,
+          neighborhood: address.neighborhood,
+          addressLine: address.addressLine,
+          postalCode: address.postalCode,
+
+          items: {
+            create: orderItems,
+          },
+        },
+        include: {
+          items: true,
+        },
+      });
+    });
+
+    return res.status(201).json({
+      message: "Siparişiniz başarıyla oluşturuldu.",
+      order,
+    });
+  } catch (error) {
+    if (error instanceof Error) {
+      if (error.message.startsWith("PRODUCT_NOT_FOUND:")) {
+        return res.status(400).json({
+          message: "Sepetinizde satışta olmayan bir ürün bulunuyor.",
+        });
+      }
+
+      if (error.message.startsWith("INSUFFICIENT_STOCK:")) {
+        return res.status(400).json({
+          message: "Ürünlerden biri için yeterli stok bulunmuyor.",
+        });
+      }
+    }
+
+    console.error("Sipariş oluşturma hatası:", error);
+
+    return res.status(500).json({
+      message: "Sipariş oluşturulurken bir hata oluştu.",
+    });
+  }
+});
+
+
 app.listen(PORT, () => {
   console.log(`ShopSphere backend is running on http://localhost:${PORT}`);
 });

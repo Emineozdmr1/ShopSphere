@@ -10,6 +10,7 @@ import PersonalInfoManager from "@/components/PersonalInfoManager";
 import SizePreferenceManager from "@/components/SizePreferenceManager";
 import PasswordChangeManager from "@/components/PasswordChangeManager";
 import FavoritesManager from "@/components/FavoritesManager";
+import OrdersManager from "@/components/OrdersManager";
 
 const menuItems = [
   { id: "overview", label: "Genel Bakış", icon: "⌂" },
@@ -285,13 +286,7 @@ export default function ProfilePage() {
             {activeSection === "security" && <PasswordChangeManager />}
 
             {/* SİPARİŞLERİM */}
-            {activeSection === "orders" && (
-              <SectionPlaceholder
-                title="Siparişlerim"
-                description="Sipariş geçmişinizi, sipariş detaylarınızı ve teslimat durumlarınızı burada görüntüleyebileceksiniz."
-                icon="▤"
-              />
-            )}
+{activeSection === "orders" && <OrdersManager />}
 
             {/* FAVORİLERİM */}
 {activeSection === "favorites" && (

@@ -1,8 +1,9 @@
 
 import ProductList from "@/components/ProductList";
-import CartCount from "@/components/CartCount";
-import Link from "next/link";
+import Header from "@/components/Header";
 import type { Product } from "@/data/products";
+
+export const dynamic = "force-dynamic";
 
 type ApiProduct = {
   id: number;
@@ -57,49 +58,7 @@ export default async function Home() {
   return (
     <main className="min-h-screen bg-[#faf9f6] text-[#252525]">
       {/* ÜST MENÜ */}
-      <header className="border-b border-gray-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
-          {/* Logo */}
-          <a href="/" className="text-2xl font-bold tracking-tight">
-            Shop<span className="text-amber-600">Sphere</span>
-          </a>
-
-          {/* Menü */}
-          <nav className="hidden items-center gap-8 text-sm text-gray-600 md:flex">
-            <a href="/" className="transition hover:text-amber-600">
-              Ana Sayfa
-            </a>
-
-            <a href="#categories" className="transition hover:text-amber-600">
-              Kategoriler
-            </a>
-
-            <a href="#products" className="transition hover:text-amber-600">
-              Ürünler
-            </a>
-          </nav>
-
-          {/* Kullanıcı İşlemleri */}
-          <div className="flex items-center gap-5 text-sm">
-            <a
-              href="/login"
-              className="hidden transition hover:text-amber-600 sm:block"
-            >
-              Giriş Yap
-            </a>
-
-            <Link
-              href="/cart"
-              className="rounded-full bg-[#252525] px-5 py-2.5 text-white transition hover:bg-amber-600"
-            >
-              <span className="flex items-center">
-                Sepetim
-                <CartCount />
-              </span>
-            </Link>
-          </div>
-        </div>
-      </header>
+      <Header />
 
       {/* ANA KARŞILAMA ALANI */}
       <section className="mx-auto grid max-w-7xl items-center gap-12 px-6 py-20 md:grid-cols-2 md:py-28">

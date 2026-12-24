@@ -1,7 +1,12 @@
 
 "use client";
 
-import { createContext, useContext, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 
 export type CartItem = {
@@ -23,8 +28,53 @@ type CartContextType = {
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
+const CART_STORAGE_KEY = "shopsphere-cart";
+
 export function CartProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [isLoaded, setIsLoaded] = useState(false);
+
+  // Sayfa açıldığında sepeti localStorage üzerinden yükle
+  useEffect(() => {
+    try {
+      const savedCart = localStorage.getItem(CART_STORAGE_KEY);
+
+      if (savedCart) {
+        const parsedCart: unknown = JSON.parse(savedCart);
+
+        if (Array.isArray(parsedCart)) {
+          const validCart = parsedCart.filter(
+            (item): item is CartItem =>
+              typeof item === "object" &&
+              item !== null &&
+              typeof item.productId === "number" &&
+              typeof item.option === "string" &&
+              typeof item.quantity === "number" &&
+              item.quantity >= 1
+          );
+
+          setCart(validCart);
+        }
+      }
+    } catch (error) {
+      console.error("Sepet yüklenirken hata oluştu:", error);
+    } finally {
+      setIsLoaded(true);
+    }
+  }, []);
+
+  // Sepet değiştiğinde localStorage içine kaydet
+  useEffect(() => {
+    if (!isLoaded) {
+      return;
+    }
+
+    try {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    } catch (error) {
+      console.error("Sepet kaydedilirken hata oluştu:", error);
+    }
+  }, [cart, isLoaded]);
 
   // Ürün ekleme veya aynı varyantın adedini artırma
   function addToCart(productId: number, option = "Standart") {

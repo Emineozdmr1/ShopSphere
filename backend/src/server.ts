@@ -1,19 +1,95 @@
+
+import "dotenv/config";
 import cors from "cors";
 import express from "express";
+import cookieParser from "cookie-parser";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
 import { prisma } from "./prisma";
 
 const app = express();
 const PORT = 4000;
 
+const AUTH_SECRET = process.env.AUTH_SECRET;
+
+if (!AUTH_SECRET) {
+  throw new Error("AUTH_SECRET backend .env dosyasında tanımlanmalıdır.");
+}
+
 app.use(
   cors({
     origin: "http://localhost:3000",
+    credentials: true,
   }),
 );
 
 app.use(express.json());
+app.use(cookieParser());
 
-// Backend sağlık kontrolü
+const COOKIE_NAME = "shopsphere-token";
+
+type AuthTokenPayload = {
+  userId: number;
+};
+
+
+declare global {
+  namespace Express {
+    interface Request {
+      userId?: number;
+    }
+  }
+}
+
+function authenticateUser(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction,
+) {
+  try {
+    const token = req.cookies[COOKIE_NAME];
+
+    if (!token) {
+      return res.status(401).json({
+        message: "Bu işlem için giriş yapmalısınız.",
+      });
+    }
+
+    const decoded = jwt.verify(
+      token,
+      AUTH_SECRET!,
+    ) as AuthTokenPayload;
+
+    req.userId = decoded.userId;
+
+    next();
+  } catch {
+    return res.status(401).json({
+      message: "Oturum geçersiz veya süresi dolmuş.",
+    });
+  }
+}
+
+
+function createToken(userId: number) {
+  return jwt.sign(
+    { userId },
+    AUTH_SECRET!,
+    { expiresIn: "7d" },
+  );
+}
+
+function setAuthCookie(res: express.Response, token: string) {
+  res.cookie(COOKIE_NAME, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+    path: "/",
+  });
+}
+
+// Sağlık kontrolü
 app.get("/api/health", (_req, res) => {
   res.status(200).json({
     status: "ok",
@@ -21,7 +97,7 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
-// Veritabanından ürünleri getir
+// Ürünleri getir
 app.get("/api/products", async (_req, res) => {
   try {
     const products = await prisma.product.findMany({
@@ -45,6 +121,1011 @@ app.get("/api/products", async (_req, res) => {
     });
   }
 });
+
+// Kullanıcı kaydı
+app.post("/api/auth/register", async (req, res) => {
+  try {
+    const { name, email, password } = req.body;
+
+    if (
+      typeof name !== "string" ||
+      typeof email !== "string" ||
+      typeof password !== "string"
+    ) {
+      return res.status(400).json({
+        message: "Lütfen tüm alanları doğru şekilde doldurun.",
+      });
+    }
+
+    const trimmedName = name.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!trimmedName || !normalizedEmail || !password) {
+      return res.status(400).json({
+        message: "Lütfen tüm alanları doldurun.",
+      });
+    }
+
+    if (password.length < 8) {
+      return res.status(400).json({
+        message: "Şifreniz en az 8 karakter olmalıdır.",
+      });
+    }
+
+    const existingUser = await prisma.user.findUnique({
+      where: {
+        email: normalizedEmail,
+      },
+    });
+
+    if (existingUser) {
+      return res.status(409).json({
+        message: "Bu e-posta adresi zaten kayıtlı.",
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    const user = await prisma.user.create({
+      data: {
+        name: trimmedName,
+        email: normalizedEmail,
+        passwordHash,
+      },
+    });
+
+    const token = createToken(user.id);
+    setAuthCookie(res, token);
+
+    return res.status(201).json({
+      message: "Hesabınız başarıyla oluşturuldu.",
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
+    });
+  } catch (error) {
+    console.error("Kayıt sırasında hata:", error);
+
+    return res.status(500).json({
+      message: "Kayıt sırasında bir hata oluştu.",
+    });
+  }
+});
+
+// Kullanıcı girişi
+app.post("/api/auth/login", async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      !email.trim() ||
+      !password
+    ) {
+      return res.status(400).json({
+        message: "E-posta adresinizi ve şifrenizi girin.",
+      });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    const user = await prisma.user.findUnique({
+      where: {
+        email: normalizedEmail,
+      },
+    });
+
+    if (!user) {
+      return res.status(401).json({
+        message: "E-posta adresi veya şifre hatalı.",
+      });
+    }
+
+    const passwordIsValid = await bcrypt.compare(
+      password,
+      user.passwordHash,
+    );
+
+    if (!passwordIsValid) {
+      return res.status(401).json({
+        message: "E-posta adresi veya şifre hatalı.",
+      });
+    }
+
+    const token = createToken(user.id);
+    setAuthCookie(res, token);
+
+    return res.status(200).json({
+      message: "Giriş başarılı.",
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
+    });
+  } catch (error) {
+    console.error("Giriş sırasında hata:", error);
+
+    return res.status(500).json({
+      message: "Giriş sırasında bir hata oluştu.",
+    });
+  }
+});
+
+
+/* Kişisel bilgileri getir */
+app.get("/api/auth/profile", authenticateUser, async (req, res) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        birthDate: true,
+        role: true,
+      },
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        message: "Kullanıcı bulunamadı.",
+      });
+    }
+
+    return res.status(200).json({ user });
+  } catch (error) {
+    console.error("Profil getirme hatası:", error);
+
+    return res.status(500).json({
+      message: "Profil bilgileri alınamadı.",
+    });
+  }
+});
+
+/* Kişisel bilgileri güncelle */
+app.patch("/api/auth/profile", authenticateUser, async (req, res) => {
+  try {
+    const { name, email, phone, birthDate } = req.body;
+
+    if (
+      typeof name !== "string" ||
+      typeof email !== "string"
+    ) {
+      return res.status(400).json({
+        message: "Ad ve e-posta alanları zorunludur.",
+      });
+    }
+
+    const trimmedName = name.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!trimmedName || !normalizedEmail) {
+      return res.status(400).json({
+        message: "Ad ve e-posta alanları boş bırakılamaz.",
+      });
+    }
+
+    if (trimmedName.length > 100 || normalizedEmail.length > 254) {
+      return res.status(400).json({
+        message: "Girilen bilgiler izin verilen uzunluğu aşıyor.",
+      });
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return res.status(400).json({
+        message: "Geçerli bir e-posta adresi girin.",
+      });
+    }
+
+    if (
+      phone !== undefined &&
+      phone !== null &&
+      typeof phone !== "string"
+    ) {
+      return res.status(400).json({
+        message: "Telefon numarası geçersiz.",
+      });
+    }
+
+    let parsedBirthDate: Date | null = null;
+
+    if (birthDate) {
+      if (typeof birthDate !== "string") {
+        return res.status(400).json({
+          message: "Doğum tarihi geçersiz.",
+        });
+      }
+
+      parsedBirthDate = new Date(birthDate);
+
+      if (Number.isNaN(parsedBirthDate.getTime())) {
+        return res.status(400).json({
+          message: "Geçerli bir doğum tarihi girin.",
+        });
+      }
+
+      if (parsedBirthDate > new Date()) {
+        return res.status(400).json({
+          message: "Doğum tarihi gelecekte olamaz.",
+        });
+      }
+    }
+
+    const existingUser = await prisma.user.findFirst({
+      where: {
+        email: normalizedEmail,
+        NOT: {
+          id: req.userId,
+        },
+      },
+    });
+
+    if (existingUser) {
+      return res.status(409).json({
+        message: "Bu e-posta adresi başka bir kullanıcı tarafından kullanılıyor.",
+      });
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: { id: req.userId },
+      data: {
+        name: trimmedName,
+        email: normalizedEmail,
+        phone: phone?.trim() || null,
+        birthDate: parsedBirthDate,
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        birthDate: true,
+        role: true,
+      },
+    });
+
+    return res.status(200).json({
+      message: "Profil bilgileriniz başarıyla güncellendi.",
+      user: updatedUser,
+    });
+  } catch (error) {
+    console.error("Profil güncelleme hatası:", error);
+
+    return res.status(500).json({
+      message: "Profil güncellenirken bir hata oluştu.",
+    });
+  }
+});
+
+
+// Oturum kontrolü
+app.get("/api/auth/me", async (req, res) => {
+  try {
+    const token = req.cookies[COOKIE_NAME];
+
+    if (!token) {
+      return res.status(401).json({
+        message: "Oturum açılmamış.",
+      });
+    }
+
+    const decoded = jwt.verify(
+      token,
+      AUTH_SECRET!,
+    ) as AuthTokenPayload;
+
+    const user = await prisma.user.findUnique({
+      where: {
+        id: decoded.userId,
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+      },
+    });
+
+    if (!user) {
+      return res.status(401).json({
+        message: "Kullanıcı bulunamadı.",
+      });
+    }
+
+    return res.status(200).json({ user });
+  } catch {
+    return res.status(401).json({
+      message: "Oturum geçersiz veya süresi dolmuş.",
+    });
+  }
+});
+
+// Profil bilgilerini güncelle
+app.patch("/api/auth/profile", async (req, res) => {
+  try {
+    const token = req.cookies[COOKIE_NAME];
+
+    if (!token) {
+      return res.status(401).json({
+        message: "Profilinizi güncellemek için giriş yapmalısınız.",
+      });
+    }
+
+    const decoded = jwt.verify(
+      token,
+      AUTH_SECRET!,
+    ) as AuthTokenPayload;
+
+    const { name, email } = req.body;
+
+    if (
+      typeof name !== "string" ||
+      typeof email !== "string"
+    ) {
+      return res.status(400).json({
+        message: "İsim ve e-posta alanları zorunludur.",
+      });
+    }
+
+    const trimmedName = name.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!trimmedName || !normalizedEmail) {
+      return res.status(400).json({
+        message: "İsim ve e-posta alanları boş bırakılamaz.",
+      });
+    }
+
+    if (trimmedName.length > 100) {
+      return res.status(400).json({
+        message: "İsim en fazla 100 karakter olabilir.",
+      });
+    }
+
+    if (
+      normalizedEmail.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
+    ) {
+      return res.status(400).json({
+        message: "Geçerli bir e-posta adresi girin.",
+      });
+    }
+
+    const existingUser = await prisma.user.findUnique({
+      where: {
+        email: normalizedEmail,
+      },
+    });
+
+    if (existingUser && existingUser.id !== decoded.userId) {
+      return res.status(409).json({
+        message: "Bu e-posta adresi başka bir kullanıcı tarafından kullanılıyor.",
+      });
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: {
+        id: decoded.userId,
+      },
+      data: {
+        name: trimmedName,
+        email: normalizedEmail,
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+      },
+    });
+
+    return res.status(200).json({
+      message: "Profil bilgileriniz başarıyla güncellendi.",
+      user: updatedUser,
+    });
+  } catch (error) {
+    if (error instanceof jwt.JsonWebTokenError) {
+      return res.status(401).json({
+        message: "Oturum geçersiz. Lütfen tekrar giriş yapın.",
+      });
+    }
+
+    console.error("Profil güncellenirken hata:", error);
+
+    return res.status(500).json({
+      message: "Profil güncellenirken bir hata oluştu.",
+    });
+  }
+});
+
+// Çıkış yap
+app.post("/api/auth/logout", (_req, res) => {
+  res.clearCookie(COOKIE_NAME, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+  });
+
+  res.status(200).json({
+    message: "Başarıyla çıkış yapıldı.",
+  });
+});
+
+/* -------------------- SIZE PREFERENCES API -------------------- */
+
+// Kullanıcının beden tercihlerini getir
+app.get("/api/auth/sizes", authenticateUser, async (req, res) => {
+  try {
+    const sizes = await prisma.userSizePreference.findUnique({
+      where: {
+        userId: req.userId!,
+      },
+      select: {
+        topSize: true,
+        bottomSize: true,
+        shoeSize: true,
+      },
+    });
+
+    return res.status(200).json({
+      sizes: sizes ?? {
+        topSize: null,
+        bottomSize: null,
+        shoeSize: null,
+      },
+    });
+  } catch (error) {
+    console.error("Beden tercihleri getirilirken hata:", error);
+
+    return res.status(500).json({
+      message: "Beden tercihleri alınamadı.",
+    });
+  }
+});
+
+// Kullanıcının beden tercihlerini kaydet veya güncelle
+app.put("/api/auth/sizes", authenticateUser, async (req, res) => {
+  try {
+    const { topSize, bottomSize, shoeSize } = req.body;
+
+    const allowedSizes = ["XS", "S", "M", "L", "XL", "XXL"];
+
+    if (
+      topSize !== null &&
+      topSize !== undefined &&
+      !allowedSizes.includes(topSize)
+    ) {
+      return res.status(400).json({
+        message: "Üst beden tercihi geçersiz.",
+      });
+    }
+
+    if (
+      bottomSize !== null &&
+      bottomSize !== undefined &&
+      !allowedSizes.includes(bottomSize)
+    ) {
+      return res.status(400).json({
+        message: "Alt beden tercihi geçersiz.",
+      });
+    }
+
+    if (
+      shoeSize !== null &&
+      shoeSize !== undefined &&
+      (!Number.isInteger(shoeSize) || shoeSize < 35 || shoeSize > 50)
+    ) {
+      return res.status(400).json({
+        message: "Ayakkabı numarası 35 ile 50 arasında olmalıdır.",
+      });
+    }
+
+    const sizes = await prisma.userSizePreference.upsert({
+      where: {
+        userId: req.userId!,
+      },
+      create: {
+        userId: req.userId!,
+        topSize: topSize ?? null,
+        bottomSize: bottomSize ?? null,
+        shoeSize: shoeSize ?? null,
+      },
+      update: {
+        topSize: topSize ?? null,
+        bottomSize: bottomSize ?? null,
+        shoeSize: shoeSize ?? null,
+      },
+    });
+
+    return res.status(200).json({
+      message: "Beden tercihleriniz başarıyla kaydedildi.",
+      sizes: {
+        topSize: sizes.topSize,
+        bottomSize: sizes.bottomSize,
+        shoeSize: sizes.shoeSize,
+      },
+    });
+  } catch (error) {
+    console.error("Beden tercihleri kaydedilirken hata:", error);
+
+    return res.status(500).json({
+      message: "Beden tercihleri kaydedilemedi.",
+    });
+  }
+});
+
+
+/* -------------------- PASSWORD CHANGE API -------------------- */
+
+// Kullanıcının şifresini güvenli şekilde değiştir
+app.patch("/api/auth/password", authenticateUser, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+
+    if (
+      typeof currentPassword !== "string" ||
+      typeof newPassword !== "string"
+    ) {
+      return res.status(400).json({
+        message: "Lütfen mevcut ve yeni şifrenizi girin.",
+      });
+    }
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({
+        message: "Şifre alanları boş bırakılamaz.",
+      });
+    }
+
+    if (newPassword.length < 8) {
+      return res.status(400).json({
+        message: "Yeni şifreniz en az 8 karakter olmalıdır.",
+      });
+    }
+
+    if (newPassword.length > 128) {
+      return res.status(400).json({
+        message: "Yeni şifreniz en fazla 128 karakter olabilir.",
+      });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: {
+        id: req.userId!,
+      },
+      select: {
+        id: true,
+        passwordHash: true,
+      },
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        message: "Kullanıcı bulunamadı.",
+      });
+    }
+
+    const isCurrentPasswordValid = await bcrypt.compare(
+      currentPassword,
+      user.passwordHash,
+    );
+
+    if (!isCurrentPasswordValid) {
+      return res.status(400).json({
+        message: "Mevcut şifreniz hatalı.",
+      });
+    }
+
+    if (currentPassword === newPassword) {
+      return res.status(400).json({
+        message: "Yeni şifreniz mevcut şifrenizden farklı olmalıdır.",
+      });
+    }
+
+    const newPasswordHash = await bcrypt.hash(newPassword, 12);
+
+    await prisma.user.update({
+      where: {
+        id: user.id,
+      },
+      data: {
+        passwordHash: newPasswordHash,
+      },
+    });
+
+    return res.status(200).json({
+      message: "Şifreniz başarıyla değiştirildi.",
+    });
+  } catch (error) {
+    console.error("Şifre değiştirme hatası:", error);
+
+    return res.status(500).json({
+      message: "Şifre değiştirilirken bir hata oluştu.",
+    });
+  }
+});
+
+
+/* -------------------- ADDRESS API -------------------- */
+
+// Kullanıcının adreslerini getir
+app.get("/api/addresses", authenticateUser, async (req, res) => {
+  try {
+    const addresses = await prisma.address.findMany({
+      where: { userId: req.userId },
+      orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
+    });
+
+    res.json({ addresses });
+  } catch (error) {
+    console.error("Adresler getirilemedi:", error);
+    res.status(500).json({ message: "Adresler getirilemedi." });
+  }
+});
+
+// Yeni adres ekle
+app.post("/api/addresses", authenticateUser, async (req, res) => {
+  try {
+    const {
+      label,
+      recipientName,
+      phone,
+      city,
+      district,
+      neighborhood,
+      addressLine,
+      postalCode,
+      isDefault,
+    } = req.body;
+
+    if (
+      !label?.trim() ||
+      !recipientName?.trim() ||
+      !phone?.trim() ||
+      !city?.trim() ||
+      !district?.trim() ||
+      !addressLine?.trim()
+    ) {
+      return res.status(400).json({
+        message: "Lütfen zorunlu adres alanlarını doldurun.",
+      });
+    }
+
+    const addressCount = await prisma.address.count({
+      where: { userId: req.userId },
+    });
+
+    const makeDefault = isDefault === true || addressCount === 0;
+
+    const address = await prisma.$transaction(async (tx) => {
+      if (makeDefault) {
+        await tx.address.updateMany({
+          where: { userId: req.userId },
+          data: { isDefault: false },
+        });
+      }
+
+      return tx.address.create({
+        data: {
+          userId: req.userId!,
+          label: label.trim(),
+          recipientName: recipientName.trim(),
+          phone: phone.trim(),
+          city: city.trim(),
+          district: district.trim(),
+          neighborhood: neighborhood?.trim() || null,
+          addressLine: addressLine.trim(),
+          postalCode: postalCode?.trim() || null,
+          isDefault: makeDefault,
+        },
+      });
+    });
+
+    res.status(201).json({
+      message: "Adres başarıyla eklendi.",
+      address,
+    });
+  } catch (error) {
+    console.error("Adres eklenemedi:", error);
+    res.status(500).json({ message: "Adres eklenemedi." });
+  }
+});
+
+// Adres güncelle
+app.patch("/api/addresses/:id", authenticateUser, async (req, res) => {
+  try {
+    const addressId = Number(req.params.id);
+
+    if (!Number.isInteger(addressId) || addressId <= 0) {
+      return res.status(400).json({ message: "Geçersiz adres ID." });
+    }
+
+    const existingAddress = await prisma.address.findFirst({
+      where: {
+        id: addressId,
+        userId: req.userId,
+      },
+    });
+
+    if (!existingAddress) {
+      return res.status(404).json({ message: "Adres bulunamadı." });
+    }
+
+    const {
+      label,
+      recipientName,
+      phone,
+      city,
+      district,
+      neighborhood,
+      addressLine,
+      postalCode,
+      isDefault,
+    } = req.body;
+
+    if (
+      !label?.trim() ||
+      !recipientName?.trim() ||
+      !phone?.trim() ||
+      !city?.trim() ||
+      !district?.trim() ||
+      !addressLine?.trim()
+    ) {
+      return res.status(400).json({
+        message: "Lütfen zorunlu adres alanlarını doldurun.",
+      });
+    }
+
+    const address = await prisma.$transaction(async (tx) => {
+      if (isDefault === true) {
+        await tx.address.updateMany({
+          where: { userId: req.userId },
+          data: { isDefault: false },
+        });
+      }
+
+      return tx.address.update({
+        where: { id: addressId },
+        data: {
+          label: label.trim(),
+          recipientName: recipientName.trim(),
+          phone: phone.trim(),
+          city: city.trim(),
+          district: district.trim(),
+          neighborhood: neighborhood?.trim() || null,
+          addressLine: addressLine.trim(),
+          postalCode: postalCode?.trim() || null,
+          ...(typeof isDefault === "boolean" && {
+            isDefault,
+          }),
+        },
+      });
+    });
+
+    res.json({
+      message: "Adres başarıyla güncellendi.",
+      address,
+    });
+  } catch (error) {
+    console.error("Adres güncellenemedi:", error);
+    res.status(500).json({ message: "Adres güncellenemedi." });
+  }
+});
+
+// Adres sil
+app.delete("/api/addresses/:id", authenticateUser, async (req, res) => {
+  try {
+    const addressId = Number(req.params.id);
+
+    if (!Number.isInteger(addressId) || addressId <= 0) {
+      return res.status(400).json({ message: "Geçersiz adres ID." });
+    }
+
+    const address = await prisma.address.findFirst({
+      where: {
+        id: addressId,
+        userId: req.userId,
+      },
+    });
+
+    if (!address) {
+      return res.status(404).json({ message: "Adres bulunamadı." });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.address.delete({
+        where: { id: addressId },
+      });
+
+      if (address.isDefault) {
+        const nextAddress = await tx.address.findFirst({
+          where: { userId: req.userId },
+          orderBy: { createdAt: "desc" },
+        });
+
+        if (nextAddress) {
+          await tx.address.update({
+            where: { id: nextAddress.id },
+            data: { isDefault: true },
+          });
+        }
+      }
+    });
+
+    res.json({ message: "Adres başarıyla silindi." });
+  } catch (error) {
+    console.error("Adres silinemedi:", error);
+    res.status(500).json({ message: "Adres silinemedi." });
+  }
+});
+
+/* -------------------- FAVORITES API -------------------- */
+
+// Kullanıcının favorilerini getir
+app.get("/api/favorites", authenticateUser, async (req, res) => {
+  try {
+    const favorites = await prisma.favorite.findMany({
+      where: {
+        userId: req.userId!,
+        product: {
+          isActive: true,
+        },
+      },
+      include: {
+        product: {
+          include: {
+            category: true,
+          },
+        },
+      },
+      orderBy: {
+        createdAt: "desc",
+      },
+    });
+
+    return res.status(200).json({
+      favorites,
+    });
+  } catch (error) {
+    console.error("Favoriler getirilirken hata:", error);
+
+    return res.status(500).json({
+      message: "Favorileriniz alınamadı.",
+    });
+  }
+});
+
+// Ürünü favorilere ekle
+app.post("/api/favorites/:productId", authenticateUser, async (req, res) => {
+  try {
+    const productId = Number(req.params.productId);
+
+    if (!Number.isInteger(productId) || productId <= 0) {
+      return res.status(400).json({
+        message: "Geçersiz ürün ID.",
+      });
+    }
+
+    const product = await prisma.product.findFirst({
+      where: {
+        id: productId,
+        isActive: true,
+      },
+    });
+
+    if (!product) {
+      return res.status(404).json({
+        message: "Ürün bulunamadı veya satışta değil.",
+      });
+    }
+
+    const favorite = await prisma.favorite.upsert({
+      where: {
+        userId_productId: {
+          userId: req.userId!,
+          productId,
+        },
+      },
+      create: {
+        userId: req.userId!,
+        productId,
+      },
+      update: {},
+      include: {
+        product: true,
+      },
+    });
+
+    return res.status(200).json({
+      message: "Ürün favorilerinize eklendi.",
+      favorite,
+    });
+  } catch (error) {
+    console.error("Favoriye ekleme hatası:", error);
+
+    return res.status(500).json({
+      message: "Ürün favorilere eklenirken bir hata oluştu.",
+    });
+  }
+});
+
+// Ürünü favorilerden çıkar
+app.delete(
+  "/api/favorites/:productId",
+  authenticateUser,
+  async (req, res) => {
+    try {
+      const productId = Number(req.params.productId);
+
+      if (!Number.isInteger(productId) || productId <= 0) {
+        return res.status(400).json({
+          message: "Geçersiz ürün ID.",
+        });
+      }
+
+      await prisma.favorite.deleteMany({
+        where: {
+          userId: req.userId!,
+          productId,
+        },
+      });
+
+      return res.status(200).json({
+        message: "Ürün favorilerinizden çıkarıldı.",
+      });
+    } catch (error) {
+      console.error("Favoriden çıkarma hatası:", error);
+
+      return res.status(500).json({
+        message: "Ürün favorilerden çıkarılırken bir hata oluştu.",
+      });
+    }
+  },
+);
+
+// Ürünün favorilerde olup olmadığını kontrol et
+app.get(
+  "/api/favorites/:productId/check",
+  authenticateUser,
+  async (req, res) => {
+    try {
+      const productId = Number(req.params.productId);
+
+      if (!Number.isInteger(productId) || productId <= 0) {
+        return res.status(400).json({
+          message: "Geçersiz ürün ID.",
+        });
+      }
+
+      const favorite = await prisma.favorite.findUnique({
+        where: {
+          userId_productId: {
+            userId: req.userId!,
+            productId,
+          },
+        },
+      });
+
+      return res.status(200).json({
+        isFavorite: Boolean(favorite),
+      });
+    } catch (error) {
+      console.error("Favori kontrolü hatası:", error);
+
+      return res.status(500).json({
+        message: "Favori durumu kontrol edilemedi.",
+      });
+    }
+  },
+);
 
 app.listen(PORT, () => {
   console.log(`ShopSphere backend is running on http://localhost:${PORT}`);

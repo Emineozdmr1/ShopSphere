@@ -1,0 +1,102 @@
+
+"use client";
+
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
+import type { ReactNode } from "react";
+
+type User = {
+  id: number;
+  name: string;
+  email: string;
+  role: "USER" | "ADMIN";
+};
+
+type AuthContextType = {
+  user: User | null;
+  isLoading: boolean;
+  refreshUser: () => Promise<void>;
+  logout: () => Promise<void>;
+};
+
+const AuthContext = createContext<AuthContextType | undefined>(
+  undefined,
+);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  async function refreshUser() {
+    try {
+      const response = await fetch(
+        "http://localhost:4000/api/auth/me",
+        {
+          credentials: "include",
+        },
+      );
+
+      if (!response.ok) {
+        setUser(null);
+        return;
+      }
+
+      const data = await response.json();
+      setUser(data.user);
+    } catch {
+      setUser(null);
+    }
+  }
+
+  async function logout() {
+    try {
+      await fetch(
+        "http://localhost:4000/api/auth/logout",
+        {
+          method: "POST",
+          credentials: "include",
+        },
+      );
+    } finally {
+      setUser(null);
+    }
+  }
+
+  useEffect(() => {
+    async function loadUser() {
+      await refreshUser();
+      setIsLoading(false);
+    }
+
+    loadUser();
+  }, []);
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        isLoading,
+        refreshUser,
+        logout,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+
+  if (!context) {
+    throw new Error(
+      "useAuth, AuthProvider içerisinde kullanılmalıdır.",
+    );
+  }
+
+  return context;
+}

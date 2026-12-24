@@ -3,13 +3,19 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
 
 export default function LoginPage() {
+  const router = useRouter();
+  const { refreshUser } = useAuth();
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
 
@@ -18,9 +24,44 @@ export default function LoginPage() {
       return;
     }
 
-    setError(
-      "Form kontrolü başarılı! Gerçek giriş işlemi backend bağlantısıyla etkinleştirilecek."
-    );
+    try {
+      setIsLoading(true);
+
+      const response = await fetch(
+        "http://localhost:4000/api/auth/login",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({
+            email,
+            password,
+          }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setError(data.message || "Giriş işlemi başarısız oldu.");
+        return;
+      }
+
+      // Giriş sonrası kullanıcı bilgisini AuthContext'e aktar
+      await refreshUser();
+
+      // Ana sayfaya yönlendir
+      router.push("/");
+      router.refresh();
+    } catch {
+      setError(
+        "Sunucuya bağlanılamadı. Backend'in çalıştığından emin olun.",
+      );
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   function handleGoogleLogin() {
@@ -147,9 +188,10 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              className="w-full rounded-xl bg-[#252525] px-4 py-3.5 text-sm font-medium text-white transition hover:bg-amber-600"
+              disabled={isLoading}
+              className="w-full rounded-xl bg-[#252525] px-4 py-3.5 text-sm font-medium text-white transition hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Giriş Yap
+              {isLoading ? "Giriş yapılıyor..." : "Giriş Yap"}
             </button>
           </form>
 

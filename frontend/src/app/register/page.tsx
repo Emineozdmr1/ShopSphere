@@ -3,15 +3,19 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 export default function RegisterPage() {
+  const router = useRouter();
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
 
@@ -25,9 +29,41 @@ export default function RegisterPage() {
       return;
     }
 
-    setError(
-      "Form kontrolü başarılı! Kullanıcı kaydı backend bağlantısı tamamlandığında yapılacak."
-    );
+    try {
+      setIsLoading(true);
+
+      const response = await fetch(
+        "http://localhost:4000/api/auth/register",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({
+            name,
+            email,
+            password,
+          }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setError(data.message || "Kayıt işlemi başarısız oldu.");
+        return;
+      }
+
+      router.push("/");
+      router.refresh();
+    } catch {
+      setError(
+        "Sunucuya bağlanılamadı. Backend'in çalıştığından emin olun.",
+      );
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   return (
@@ -56,46 +92,46 @@ export default function RegisterPage() {
             </p>
           </div>
 
+          <button
+            type="button"
+            onClick={() =>
+              setError("Google ile kayıt özelliği henüz etkinleştirilmedi.")
+            }
+            className="flex w-full items-center justify-center gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm font-medium text-[#252525] transition hover:bg-stone-50"
+          >
+            <svg
+              viewBox="0 0 48 48"
+              className="h-5 w-5"
+              aria-hidden="true"
+            >
+              <path
+                fill="#4285F4"
+                d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.7c3.9-3.6 6-8.8 6-14.9z"
+              />
+              <path
+                fill="#34A853"
+                d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.7-5.1c-1.8 1.2-4.1 1.9-6.8 1.9-5.2 0-9.6-3.5-11.2-8.2H5.9v5.2C9.3 39.5 16.1 44 24 44z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M12.8 27.7a12 12 0 0 1 0-7.4v-5.2H5.9a20 20 0 0 0 0 17.8z"
+              />
+              <path
+                fill="#EA4335"
+                d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6.1 29.5 4 24 4 16.1 4 9.3 8.5 5.9 15.1l6.9 5.2c1.6-4.7 6-8.2 11.2-8.2z"
+              />
+            </svg>
 
-<button
-  type="button"
-  onClick={() =>
-    setError("Google ile kayıt özelliği henüz etkinleştirilmedi.")
-  }
-  className="flex w-full items-center justify-center gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm font-medium text-[#252525] transition hover:bg-stone-50"
->
-  <svg
-    viewBox="0 0 48 48"
-    className="h-5 w-5"
-    aria-hidden="true"
-  >
-    <path
-      fill="#4285F4"
-      d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.7c3.9-3.6 6-8.8 6-14.9z"
-    />
-    <path
-      fill="#34A853"
-      d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.7-5.1c-1.8 1.2-4.1 1.9-6.8 1.9-5.2 0-9.6-3.5-11.2-8.2H5.9v5.2C9.3 39.5 16.1 44 24 44z"
-    />
-    <path
-      fill="#FBBC05"
-      d="M12.8 27.7a12 12 0 0 1 0-7.4v-5.2H5.9a20 20 0 0 0 0 17.8z"
-    />
-    <path
-      fill="#EA4335"
-      d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6.1 29.5 4 24 4 16.1 4 9.3 8.5 5.9 15.1l6.9 5.2c1.6-4.7 6-8.2 11.2-8.2z"
-    />
-  </svg>
+            Google ile kayıt ol
+          </button>
 
-  Google ile kayıt ol
-</button>
-
-<div className="my-6 flex items-center gap-4">
-  <div className="h-px flex-1 bg-stone-200" />
-  <span className="text-xs text-stone-400">veya e-posta ile</span>
-  <div className="h-px flex-1 bg-stone-200" />
-</div>
-
+          <div className="my-6 flex items-center gap-4">
+            <div className="h-px flex-1 bg-stone-200" />
+            <span className="text-xs text-stone-400">
+              veya e-posta ile
+            </span>
+            <div className="h-px flex-1 bg-stone-200" />
+          </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
@@ -183,9 +219,10 @@ export default function RegisterPage() {
 
             <button
               type="submit"
-              className="w-full rounded-xl bg-[#252525] px-4 py-3.5 text-sm font-medium text-white transition hover:bg-amber-600"
+              disabled={isLoading}
+              className="w-full rounded-xl bg-[#252525] px-4 py-3.5 text-sm font-medium text-white transition hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Hesabımı Oluştur
+              {isLoading ? "Hesap oluşturuluyor..." : "Hesabımı Oluştur"}
             </button>
           </form>
 

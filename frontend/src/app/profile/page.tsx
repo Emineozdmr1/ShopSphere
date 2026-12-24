@@ -9,6 +9,7 @@ import AddressManager from "@/components/AddressManager";
 import PersonalInfoManager from "@/components/PersonalInfoManager";
 import SizePreferenceManager from "@/components/SizePreferenceManager";
 import PasswordChangeManager from "@/components/PasswordChangeManager";
+import FavoritesManager from "@/components/FavoritesManager";
 
 const menuItems = [
   { id: "overview", label: "Genel Bakış", icon: "⌂" },
@@ -293,13 +294,9 @@ export default function ProfilePage() {
             )}
 
             {/* FAVORİLERİM */}
-            {activeSection === "favorites" && (
-              <SectionPlaceholder
-                title="Favorilerim"
-                description="Beğendiğiniz ürünleri favorilerinize ekleyip buradan görüntüleyebileceğiniz alanı geliştireceğiz."
-                icon="♡"
-              />
-            )}
+{activeSection === "favorites" && (
+  <FavoritesManager />
+)}
 
             {/* İLETİŞİM TERCİHLERİ */}
             {activeSection === "preferences" && (

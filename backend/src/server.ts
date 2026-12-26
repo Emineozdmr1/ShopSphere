@@ -70,6 +70,43 @@ function authenticateUser(
   }
 }
 
+async function requireAdmin(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction,
+) {
+  try {
+    if (!req.userId) {
+      return res.status(401).json({
+        message: "Giriş yapmalısınız.",
+      });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: {
+        id: req.userId,
+      },
+      select: {
+        role: true,
+      },
+    });
+
+    if (!user || user.role !== "ADMIN") {
+      return res.status(403).json({
+        message: "Bu işlem için admin yetkisi gerekiyor.",
+      });
+    }
+
+    next();
+  } catch (error) {
+    console.error("Admin yetki kontrolü hatası:", error);
+
+    return res.status(500).json({
+      message: "Yetki kontrolü sırasında bir hata oluştu.",
+    });
+  }
+}
+
 
 function createToken(userId: number) {
   return jwt.sign(
@@ -1324,6 +1361,573 @@ app.post("/api/orders", authenticateUser, async (req, res) => {
     });
   }
 });
+
+/* -------------------- ADMIN API -------------------- */
+
+// Admin paneli erişim kontrolü
+app.get(
+  "/api/admin/dashboard",
+  authenticateUser,
+  requireAdmin,
+  async (_req, res) => {
+    try {
+      const [
+        userCount,
+        productCount,
+        orderCount,
+        pendingOrderCount,
+      ] = await Promise.all([
+        prisma.user.count(),
+        prisma.product.count(),
+        prisma.order.count(),
+        prisma.order.count({
+          where: {
+            status: "PENDING",
+          },
+        }),
+      ]);
+
+      return res.status(200).json({
+        message: "Admin paneline hoş geldiniz.",
+        stats: {
+          userCount,
+          productCount,
+          orderCount,
+          pendingOrderCount,
+        },
+      });
+    } catch (error) {
+      console.error("Admin dashboard hatası:", error);
+
+      return res.status(500).json({
+        message: "Admin paneli verileri alınamadı.",
+      });
+    }
+  },
+);
+
+/* -------------------- ADMIN ORDERS API -------------------- */
+
+// Admin tüm kullanıcıların siparişlerini görüntüleyebilir
+app.get(
+  "/api/admin/orders",
+  authenticateUser,
+  requireAdmin,
+  async (_req, res) => {
+    try {
+      const orders = await prisma.order.findMany({
+        include: {
+          user: {
+            select: {
+              name: true,
+              email: true,
+            },
+          },
+          items: true,
+        },
+        orderBy: {
+          createdAt: "desc",
+        },
+      });
+
+      return res.status(200).json({
+        message: "Siparişler başarıyla getirildi.",
+        orders,
+      });
+    } catch (error) {
+      console.error("Admin sipariş listeleme hatası:", error);
+
+      return res.status(500).json({
+        message: "Siparişler alınırken bir hata oluştu.",
+      });
+    }
+  },
+);
+
+
+/* -------------------- ADMIN ORDER STATUS API -------------------- */
+
+app.patch(
+  "/api/admin/orders/:id/status",
+  authenticateUser,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const orderId = Number(req.params.id);
+      const { status } = req.body;
+
+      const allowedStatuses = [
+        "PENDING",
+        "PROCESSING",
+        "SHIPPED",
+        "DELIVERED",
+        "CANCELLED",
+      ];
+
+      if (!Number.isInteger(orderId) || orderId <= 0) {
+        return res.status(400).json({
+          message: "Geçersiz sipariş numarası.",
+        });
+      }
+
+      if (!allowedStatuses.includes(status)) {
+        return res.status(400).json({
+          message: "Geçersiz sipariş durumu.",
+        });
+      }
+
+      const order = await prisma.order.update({
+        where: {
+          id: orderId,
+        },
+        data: {
+          status,
+        },
+      });
+
+      return res.status(200).json({
+        message: "Sipariş durumu başarıyla güncellendi.",
+        order,
+      });
+    } catch (error) {
+      console.error("Admin sipariş güncelleme hatası:", error);
+
+      return res.status(500).json({
+        message: "Sipariş durumu güncellenemedi.",
+      });
+    }
+  },
+);
+
+/* -------------------- ADMIN PRODUCTS API -------------------- */
+
+// Admin tüm ürünleri görüntüleyebilir
+app.get(
+  "/api/admin/products",
+  authenticateUser,
+  requireAdmin,
+  async (_req, res) => {
+    try {
+      const products = await prisma.product.findMany({
+        include: {
+          category: true,
+        },
+        orderBy: {
+          createdAt: "desc",
+        },
+      });
+
+      return res.status(200).json({
+        message: "Ürünler başarıyla getirildi.",
+        products,
+      });
+    } catch (error) {
+      console.error("Admin ürün listeleme hatası:", error);
+
+      return res.status(500).json({
+        message: "Ürünler alınırken bir hata oluştu.",
+      });
+    }
+  },
+);
+
+/* -------------------- ADMIN PRODUCT CREATE API -------------------- */
+
+// Admin yeni ürün ekleyebilir
+app.post(
+  "/api/admin/products",
+  authenticateUser,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const {
+        title,
+        description,
+        price,
+        stock,
+        imageUrl,
+        emoji,
+        colors,
+        sizes,
+        shoeSizes,
+        categoryId,
+        isActive,
+      } = req.body;
+
+      if (
+        typeof title !== "string" ||
+        !title.trim() ||
+        typeof description !== "string" ||
+        !description.trim() ||
+        !Number.isFinite(Number(price)) ||
+        Number(price) <= 0 ||
+        !Number.isInteger(Number(stock)) ||
+        Number(stock) < 0 ||
+        !Number.isInteger(Number(categoryId))
+      ) {
+        return res.status(400).json({
+          message: "Lütfen ürün bilgilerini doğru şekilde doldurun.",
+        });
+      }
+
+      if (
+        (colors !== undefined &&
+          (!Array.isArray(colors) ||
+            !colors.every((item) => typeof item === "string"))) ||
+        (sizes !== undefined &&
+          (!Array.isArray(sizes) ||
+            !sizes.every((item) => typeof item === "string"))) ||
+        (shoeSizes !== undefined &&
+          (!Array.isArray(shoeSizes) ||
+            !shoeSizes.every(
+              (item) => Number.isInteger(item) && item > 0,
+            )))
+      ) {
+        return res.status(400).json({
+          message: "Ürün seçenekleri geçersiz.",
+        });
+      }
+
+      const category = await prisma.category.findUnique({
+        where: { id: Number(categoryId) },
+      });
+
+      if (!category) {
+        return res.status(400).json({
+          message: "Seçilen kategori bulunamadı.",
+        });
+      }
+
+      const slugBase = title
+        .trim()
+        .toLocaleLowerCase("tr-TR")
+        .replace(/ı/g, "i")
+        .replace(/ğ/g, "g")
+        .replace(/ü/g, "u")
+        .replace(/ş/g, "s")
+        .replace(/ö/g, "o")
+        .replace(/ç/g, "c")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+
+      const slug = `${slugBase}-${Date.now()}`;
+
+      const product = await prisma.product.create({
+        data: {
+          title: title.trim(),
+          slug,
+          description: description.trim(),
+          price: Number(price),
+          stock: Number(stock),
+          imageUrl: imageUrl?.trim() || null,
+          emoji:
+            typeof emoji === "string" && emoji.trim()
+              ? emoji.trim()
+              : "🛍️",
+          colors: colors ?? [],
+          sizes: sizes ?? [],
+          shoeSizes: shoeSizes ?? [],
+          isActive: isActive ?? true,
+          categoryId: Number(categoryId),
+        },
+        include: {
+          category: true,
+        },
+      });
+
+      return res.status(201).json({
+        message: "Ürün başarıyla oluşturuldu.",
+        product,
+      });
+    } catch (error) {
+      console.error("Admin ürün oluşturma hatası:", error);
+
+      return res.status(500).json({
+        message: "Ürün oluşturulurken bir hata oluştu.",
+      });
+    }
+  },
+);
+
+/* -------------------- ADMIN PRODUCT UPDATE API -------------------- */
+
+// Admin ürün bilgilerini güncelleyebilir
+app.patch(
+  "/api/admin/products/:id",
+  authenticateUser,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+
+      if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({
+          message: "Geçersiz ürün numarası.",
+        });
+      }
+
+      const {
+        title,
+        description,
+        price,
+        stock,
+        imageUrl,
+        emoji,
+        colors,
+        sizes,
+        shoeSizes,
+        categoryId,
+        isActive,
+      } = req.body;
+
+      const existingProduct = await prisma.product.findUnique({
+        where: { id },
+      });
+
+      if (!existingProduct) {
+        return res.status(404).json({
+          message: "Ürün bulunamadı.",
+        });
+      }
+
+      if (
+        title !== undefined &&
+        (typeof title !== "string" || !title.trim())
+      ) {
+        return res.status(400).json({
+          message: "Ürün adı geçersiz.",
+        });
+      }
+
+      if (
+        description !== undefined &&
+        (typeof description !== "string" || !description.trim())
+      ) {
+        return res.status(400).json({
+          message: "Ürün açıklaması geçersiz.",
+        });
+      }
+
+      if (
+        price !== undefined &&
+        (!Number.isFinite(Number(price)) || Number(price) <= 0)
+      ) {
+        return res.status(400).json({
+          message: "Ürün fiyatı geçersiz.",
+        });
+      }
+
+      if (
+        stock !== undefined &&
+        (!Number.isInteger(Number(stock)) || Number(stock) < 0)
+      ) {
+        return res.status(400).json({
+          message: "Stok miktarı geçersiz.",
+        });
+      }
+
+      if (
+        imageUrl !== undefined &&
+        imageUrl !== null &&
+        typeof imageUrl !== "string"
+      ) {
+        return res.status(400).json({
+          message: "Görsel adresi geçersiz.",
+        });
+      }
+
+      if (
+        emoji !== undefined &&
+        (typeof emoji !== "string" || !emoji.trim())
+      ) {
+        return res.status(400).json({
+          message: "Ürün simgesi geçersiz.",
+        });
+      }
+
+      if (
+        (colors !== undefined &&
+          (!Array.isArray(colors) ||
+            !colors.every((item) => typeof item === "string"))) ||
+        (sizes !== undefined &&
+          (!Array.isArray(sizes) ||
+            !sizes.every((item) => typeof item === "string"))) ||
+        (shoeSizes !== undefined &&
+          (!Array.isArray(shoeSizes) ||
+            !shoeSizes.every(
+              (item) => Number.isInteger(item) && item > 0,
+            )))
+      ) {
+        return res.status(400).json({
+          message: "Ürün seçenekleri geçersiz.",
+        });
+      }
+
+      if (
+        isActive !== undefined &&
+        typeof isActive !== "boolean"
+      ) {
+        return res.status(400).json({
+          message: "Ürün durumu geçersiz.",
+        });
+      }
+
+      if (categoryId !== undefined) {
+        if (
+          !Number.isInteger(Number(categoryId)) ||
+          Number(categoryId) <= 0
+        ) {
+          return res.status(400).json({
+            message: "Kategori seçimi geçersiz.",
+          });
+        }
+
+        const category = await prisma.category.findUnique({
+          where: { id: Number(categoryId) },
+        });
+
+        if (!category) {
+          return res.status(400).json({
+            message: "Seçilen kategori bulunamadı.",
+          });
+        }
+      }
+
+      const product = await prisma.product.update({
+        where: { id },
+        data: {
+          ...(title !== undefined && { title: title.trim() }),
+          ...(description !== undefined && {
+            description: description.trim(),
+          }),
+          ...(price !== undefined && { price: Number(price) }),
+          ...(stock !== undefined && { stock: Number(stock) }),
+          ...(imageUrl !== undefined && {
+            imageUrl: imageUrl?.trim() || null,
+          }),
+          ...(emoji !== undefined && { emoji: emoji.trim() }),
+          ...(colors !== undefined && { colors }),
+          ...(sizes !== undefined && { sizes }),
+          ...(shoeSizes !== undefined && { shoeSizes }),
+          ...(categoryId !== undefined && {
+            categoryId: Number(categoryId),
+          }),
+          ...(isActive !== undefined && { isActive }),
+        },
+        include: {
+          category: true,
+        },
+      });
+
+      return res.status(200).json({
+        message: "Ürün başarıyla güncellendi.",
+        product,
+      });
+    } catch (error) {
+      console.error("Admin ürün güncelleme hatası:", error);
+
+      return res.status(500).json({
+        message: "Ürün güncellenirken bir hata oluştu.",
+      });
+    }
+  },
+);
+
+/* -------------------- ADMIN CATEGORIES API -------------------- */
+
+app.get(
+  "/api/admin/categories",
+  authenticateUser,
+  requireAdmin,
+  async (_req, res) => {
+    try {
+      const categories = await prisma.category.findMany({
+        orderBy: {
+          name: "asc",
+        },
+      });
+
+      return res.status(200).json({
+        categories,
+      });
+    } catch (error) {
+      console.error("Admin kategori listeleme hatası:", error);
+
+      return res.status(500).json({
+        message: "Kategoriler alınırken bir hata oluştu.",
+      });
+    }
+  },
+);
+
+
+/* -------------------- ADMIN USERS API -------------------- */
+
+// Admin tüm kullanıcıları görüntüleyebilir
+app.get(
+  "/api/admin/users",
+  authenticateUser,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const search =
+        typeof req.query.search === "string"
+          ? req.query.search.trim()
+          : "";
+
+      const users = await prisma.user.findMany({
+        where: search
+          ? {
+              OR: [
+                {
+                  name: {
+                    contains: search,
+                    mode: "insensitive",
+                  },
+                },
+                {
+                  email: {
+                    contains: search,
+                    mode: "insensitive",
+                  },
+                },
+              ],
+            }
+          : undefined,
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          role: true,
+          createdAt: true,
+          _count: {
+            select: {
+              orders: true,
+            },
+          },
+        },
+        orderBy: {
+          createdAt: "desc",
+        },
+      });
+
+      return res.status(200).json({
+        message: "Kullanıcılar başarıyla getirildi.",
+        users,
+        total: users.length,
+      });
+    } catch (error) {
+      console.error("Admin kullanıcı listeleme hatası:", error);
+
+      return res.status(500).json({
+        message: "Kullanıcılar alınırken bir hata oluştu.",
+      });
+    }
+  },
+);
 
 
 app.listen(PORT, () => {

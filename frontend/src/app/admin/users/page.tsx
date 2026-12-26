@@ -373,6 +373,7 @@ export default function AdminUsersPage() {
                         <th className="px-6 py-4 font-semibold">Sipariş</th>
                         <th className="px-6 py-4 font-semibold">Kayıt Tarihi</th>
                         <th className="px-6 py-4 font-semibold">Kullanıcı ID</th>
+                        <th className="px-6 py-4 font-semibold text-right">İşlem</th>
                       </tr>
                     </thead>
 
@@ -428,6 +429,15 @@ export default function AdminUsersPage() {
                           <td className="px-6 py-5 text-xs text-gray-400">
                             #{item.id}
                           </td>
+                          <td className="px-6 py-5 text-right">
+  <Link
+    href={`/admin/users/${item.id}`}
+    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#faf9f6] border border-gray-200 text-xs font-semibold text-[#252525] hover:bg-amber-500 hover:border-amber-500 hover:text-white transition"
+  >
+    Detayları Gör
+    <span>→</span>
+  </Link>
+</td>
                         </tr>
                       ))}
                     </tbody>

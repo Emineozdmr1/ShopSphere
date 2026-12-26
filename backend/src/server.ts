@@ -1929,6 +1929,91 @@ app.get(
   },
 );
 
+/* -------------------- ADMIN USER DETAIL API -------------------- */
+
+// Admin belirli bir kullanıcının bilgilerini ve sipariş geçmişini görüntüleyebilir
+app.get(
+  "/api/admin/users/:id",
+  authenticateUser,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const userId = Number(req.params.id);
+
+      if (!Number.isInteger(userId) || userId <= 0) {
+        return res.status(400).json({
+          message: "Geçersiz kullanıcı ID.",
+        });
+      }
+
+      const user = await prisma.user.findUnique({
+        where: {
+          id: userId,
+        },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          birthDate: true,
+          role: true,
+          createdAt: true,
+
+          _count: {
+            select: {
+              orders: true,
+            },
+          },
+
+          orders: {
+            orderBy: {
+              createdAt: "desc",
+            },
+            select: {
+              id: true,
+              orderNumber: true,
+              status: true,
+              subtotal: true,
+              shippingCost: true,
+              total: true,
+              createdAt: true,
+
+              items: {
+                select: {
+                  id: true,
+                  productTitle: true,
+                  productSlug: true,
+                  selectedOption: true,
+                  unitPrice: true,
+                  quantity: true,
+                  lineTotal: true,
+                },
+              },
+            },
+          },
+        },
+      });
+
+      if (!user) {
+        return res.status(404).json({
+          message: "Kullanıcı bulunamadı.",
+        });
+      }
+
+      return res.status(200).json({
+        message: "Kullanıcı detayları başarıyla getirildi.",
+        user,
+      });
+    } catch (error) {
+      console.error("Admin kullanıcı detay hatası:", error);
+
+      return res.status(500).json({
+        message: "Kullanıcı detayları alınırken bir hata oluştu.",
+      });
+    }
+  },
+);
+
 
 app.listen(PORT, () => {
   console.log(`ShopSphere backend is running on http://localhost:${PORT}`);

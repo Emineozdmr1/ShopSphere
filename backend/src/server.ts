@@ -1,4 +1,3 @@
-
 import "dotenv/config";
 import cors from "cors";
 import express from "express";
@@ -32,7 +31,6 @@ type AuthTokenPayload = {
   userId: number;
 };
 
-
 declare global {
   namespace Express {
     interface Request {
@@ -55,10 +53,7 @@ function authenticateUser(
       });
     }
 
-    const decoded = jwt.verify(
-      token,
-      AUTH_SECRET!,
-    ) as AuthTokenPayload;
+    const decoded = jwt.verify(token, AUTH_SECRET!) as AuthTokenPayload;
 
     req.userId = decoded.userId;
 
@@ -107,13 +102,8 @@ async function requireAdmin(
   }
 }
 
-
 function createToken(userId: number) {
-  return jwt.sign(
-    { userId },
-    AUTH_SECRET!,
-    { expiresIn: "7d" },
-  );
+  return jwt.sign({ userId }, AUTH_SECRET!, { expiresIn: "7d" });
 }
 
 function setAuthCookie(res: express.Response, token: string) {
@@ -142,9 +132,9 @@ app.get("/api/products", async (_req, res) => {
         isActive: true,
       },
       include: {
-  category: true,
-  subcategory: true,
-},
+        category: true,
+        subcategory: true,
+      },
       orderBy: {
         createdAt: "desc",
       },
@@ -263,10 +253,7 @@ app.post("/api/auth/login", async (req, res) => {
       });
     }
 
-    const passwordIsValid = await bcrypt.compare(
-      password,
-      user.passwordHash,
-    );
+    const passwordIsValid = await bcrypt.compare(password, user.passwordHash);
 
     if (!passwordIsValid) {
       return res.status(401).json({
@@ -294,7 +281,6 @@ app.post("/api/auth/login", async (req, res) => {
     });
   }
 });
-
 
 /* Kişisel bilgileri getir */
 app.get("/api/auth/profile", authenticateUser, async (req, res) => {
@@ -332,10 +318,7 @@ app.patch("/api/auth/profile", authenticateUser, async (req, res) => {
   try {
     const { name, email, phone, birthDate } = req.body;
 
-    if (
-      typeof name !== "string" ||
-      typeof email !== "string"
-    ) {
+    if (typeof name !== "string" || typeof email !== "string") {
       return res.status(400).json({
         message: "Ad ve e-posta alanları zorunludur.",
       });
@@ -362,11 +345,7 @@ app.patch("/api/auth/profile", authenticateUser, async (req, res) => {
       });
     }
 
-    if (
-      phone !== undefined &&
-      phone !== null &&
-      typeof phone !== "string"
-    ) {
+    if (phone !== undefined && phone !== null && typeof phone !== "string") {
       return res.status(400).json({
         message: "Telefon numarası geçersiz.",
       });
@@ -407,7 +386,8 @@ app.patch("/api/auth/profile", authenticateUser, async (req, res) => {
 
     if (existingUser) {
       return res.status(409).json({
-        message: "Bu e-posta adresi başka bir kullanıcı tarafından kullanılıyor.",
+        message:
+          "Bu e-posta adresi başka bir kullanıcı tarafından kullanılıyor.",
       });
     }
 
@@ -442,7 +422,6 @@ app.patch("/api/auth/profile", authenticateUser, async (req, res) => {
   }
 });
 
-
 // Oturum kontrolü
 app.get("/api/auth/me", async (req, res) => {
   try {
@@ -454,10 +433,7 @@ app.get("/api/auth/me", async (req, res) => {
       });
     }
 
-    const decoded = jwt.verify(
-      token,
-      AUTH_SECRET!,
-    ) as AuthTokenPayload;
+    const decoded = jwt.verify(token, AUTH_SECRET!) as AuthTokenPayload;
 
     const user = await prisma.user.findUnique({
       where: {
@@ -481,104 +457,6 @@ app.get("/api/auth/me", async (req, res) => {
   } catch {
     return res.status(401).json({
       message: "Oturum geçersiz veya süresi dolmuş.",
-    });
-  }
-});
-
-// Profil bilgilerini güncelle
-app.patch("/api/auth/profile", async (req, res) => {
-  try {
-    const token = req.cookies[COOKIE_NAME];
-
-    if (!token) {
-      return res.status(401).json({
-        message: "Profilinizi güncellemek için giriş yapmalısınız.",
-      });
-    }
-
-    const decoded = jwt.verify(
-      token,
-      AUTH_SECRET!,
-    ) as AuthTokenPayload;
-
-    const { name, email } = req.body;
-
-    if (
-      typeof name !== "string" ||
-      typeof email !== "string"
-    ) {
-      return res.status(400).json({
-        message: "İsim ve e-posta alanları zorunludur.",
-      });
-    }
-
-    const trimmedName = name.trim();
-    const normalizedEmail = email.trim().toLowerCase();
-
-    if (!trimmedName || !normalizedEmail) {
-      return res.status(400).json({
-        message: "İsim ve e-posta alanları boş bırakılamaz.",
-      });
-    }
-
-    if (trimmedName.length > 100) {
-      return res.status(400).json({
-        message: "İsim en fazla 100 karakter olabilir.",
-      });
-    }
-
-    if (
-      normalizedEmail.length > 254 ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
-    ) {
-      return res.status(400).json({
-        message: "Geçerli bir e-posta adresi girin.",
-      });
-    }
-
-    const existingUser = await prisma.user.findUnique({
-      where: {
-        email: normalizedEmail,
-      },
-    });
-
-    if (existingUser && existingUser.id !== decoded.userId) {
-      return res.status(409).json({
-        message: "Bu e-posta adresi başka bir kullanıcı tarafından kullanılıyor.",
-      });
-    }
-
-    const updatedUser = await prisma.user.update({
-      where: {
-        id: decoded.userId,
-      },
-      data: {
-        name: trimmedName,
-        email: normalizedEmail,
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-      },
-    });
-
-    return res.status(200).json({
-      message: "Profil bilgileriniz başarıyla güncellendi.",
-      user: updatedUser,
-    });
-  } catch (error) {
-    if (error instanceof jwt.JsonWebTokenError) {
-      return res.status(401).json({
-        message: "Oturum geçersiz. Lütfen tekrar giriş yapın.",
-      });
-    }
-
-    console.error("Profil güncellenirken hata:", error);
-
-    return res.status(500).json({
-      message: "Profil güncellenirken bir hata oluştu.",
     });
   }
 });
@@ -700,7 +578,6 @@ app.put("/api/auth/sizes", authenticateUser, async (req, res) => {
   }
 });
 
-
 /* -------------------- PASSWORD CHANGE API -------------------- */
 
 // Kullanıcının şifresini güvenli şekilde değiştir
@@ -790,7 +667,6 @@ app.patch("/api/auth/password", authenticateUser, async (req, res) => {
     });
   }
 });
-
 
 /* -------------------- ADDRESS API -------------------- */
 
@@ -1096,38 +972,34 @@ app.post("/api/favorites/:productId", authenticateUser, async (req, res) => {
 });
 
 // Ürünü favorilerden çıkar
-app.delete(
-  "/api/favorites/:productId",
-  authenticateUser,
-  async (req, res) => {
-    try {
-      const productId = Number(req.params.productId);
+app.delete("/api/favorites/:productId", authenticateUser, async (req, res) => {
+  try {
+    const productId = Number(req.params.productId);
 
-      if (!Number.isInteger(productId) || productId <= 0) {
-        return res.status(400).json({
-          message: "Geçersiz ürün ID.",
-        });
-      }
-
-      await prisma.favorite.deleteMany({
-        where: {
-          userId: req.userId!,
-          productId,
-        },
-      });
-
-      return res.status(200).json({
-        message: "Ürün favorilerinizden çıkarıldı.",
-      });
-    } catch (error) {
-      console.error("Favoriden çıkarma hatası:", error);
-
-      return res.status(500).json({
-        message: "Ürün favorilerden çıkarılırken bir hata oluştu.",
+    if (!Number.isInteger(productId) || productId <= 0) {
+      return res.status(400).json({
+        message: "Geçersiz ürün ID.",
       });
     }
-  },
-);
+
+    await prisma.favorite.deleteMany({
+      where: {
+        userId: req.userId!,
+        productId,
+      },
+    });
+
+    return res.status(200).json({
+      message: "Ürün favorilerinizden çıkarıldı.",
+    });
+  } catch (error) {
+    console.error("Favoriden çıkarma hatası:", error);
+
+    return res.status(500).json({
+      message: "Ürün favorilerden çıkarılırken bir hata oluştu.",
+    });
+  }
+});
 
 // Ürünün favorilerde olup olmadığını kontrol et
 app.get(
@@ -1167,23 +1039,54 @@ app.get(
 
 /* -------------------- ORDERS API -------------------- */
 
+
 // Kullanıcının sipariş geçmişini getir
 app.get("/api/orders", authenticateUser, async (req, res) => {
   try {
-    const orders = await prisma.order.findMany({
-      where: {
-        userId: req.userId!,
-      },
-      include: {
-        items: true,
-      },
-      orderBy: {
-        createdAt: "desc",
-      },
+    const [orders, settings] = await Promise.all([
+      prisma.order.findMany({
+        where: {
+          userId: req.userId!,
+        },
+        include: {
+          items: true,
+        },
+        orderBy: {
+          createdAt: "desc",
+        },
+      }),
+
+      prisma.orderSettings.upsert({
+        where: { id: 1 },
+        update: {},
+        create: { id: 1 },
+      }),
+    ]);
+
+    const now = Date.now();
+
+    const formattedOrders = orders.map((order) => {
+      const cancellationDeadline =
+        order.createdAt.getTime() +
+        settings.cancellationWindowHours * 60 * 60 * 1000;
+
+      const canCancel =
+        settings.allowCancellation &&
+        order.status === "PENDING" &&
+        now <= cancellationDeadline;
+
+      return {
+        ...order,
+        canCancel,
+      };
     });
 
     return res.status(200).json({
-      orders,
+      orders: formattedOrders,
+      cancellationPolicy: {
+        enabled: settings.allowCancellation,
+        windowHours: settings.cancellationWindowHours,
+      },
     });
   } catch (error) {
     console.error("Siparişler getirilirken hata:", error);
@@ -1193,6 +1096,168 @@ app.get("/api/orders", authenticateUser, async (req, res) => {
     });
   }
 });
+/* -------------------- CUSTOMER ORDER CANCELLATION API -------------------- */
+
+// Müşteri kendi siparişini iptal edebilir
+app.patch(
+  "/api/orders/:id/cancel",
+  authenticateUser,
+  async (req, res) => {
+    try {
+      const orderId = Number(req.params.id);
+
+      if (!Number.isInteger(orderId) || orderId <= 0) {
+        return res.status(400).json({
+          message: "Geçersiz sipariş numarası.",
+        });
+      }
+
+      const result = await prisma.$transaction(async (tx) => {
+        // Siparişin bu kullanıcıya ait olduğunu kontrol et
+        const order = await tx.order.findFirst({
+          where: {
+            id: orderId,
+            userId: req.userId!,
+          },
+          include: {
+            items: true,
+          },
+        });
+
+        if (!order) {
+          return {
+            error: "NOT_FOUND",
+          };
+        }
+
+        // Güncel sipariş iptal ayarlarını getir
+        const settings = await tx.orderSettings.upsert({
+          where: { id: 1 },
+          update: {},
+          create: { id: 1 },
+        });
+
+        if (!settings.allowCancellation) {
+          return {
+            error: "CANCELLATION_DISABLED",
+          };
+        }
+
+        // Yalnızca bekleyen siparişler iptal edilebilir
+        if (order.status !== "PENDING") {
+          return {
+            error: "INVALID_STATUS",
+          };
+        }
+
+        // İptal süresi kontrolü
+        const cancellationDeadline =
+          order.createdAt.getTime() +
+          settings.cancellationWindowHours * 60 * 60 * 1000;
+
+        if (Date.now() > cancellationDeadline) {
+          return {
+            error: "CANCELLATION_EXPIRED",
+          };
+        }
+
+        // Siparişi yalnızca bir kez iptal et
+        const cancellation = await tx.order.updateMany({
+          where: {
+            id: orderId,
+            userId: req.userId!,
+            status: "PENDING",
+            createdAt: {
+              gte: new Date(
+                Date.now() -
+                  settings.cancellationWindowHours * 60 * 60 * 1000,
+              ),
+            },
+          },
+          data: {
+            status: "CANCELLED",
+          },
+        });
+
+        if (cancellation.count !== 1) {
+          return {
+            error: "CANCELLATION_CONFLICT",
+          };
+        }
+
+        // İptal edilen siparişin ürün stoklarını geri yükle
+        for (const item of order.items) {
+          if (item.productId !== null) {
+            await tx.product.updateMany({
+              where: {
+                id: item.productId,
+              },
+              data: {
+                stock: {
+                  increment: item.quantity,
+                },
+              },
+            });
+          }
+        }
+
+        const updatedOrder = await tx.order.findUnique({
+          where: {
+            id: orderId,
+          },
+          include: {
+            items: true,
+          },
+        });
+
+        return {
+          order: updatedOrder,
+        };
+      });
+
+      if ("error" in result) {
+        switch (result.error) {
+          case "NOT_FOUND":
+            return res.status(404).json({
+              message: "Sipariş bulunamadı.",
+            });
+
+          case "CANCELLATION_DISABLED":
+            return res.status(403).json({
+              message: "Sipariş iptali şu anda mağaza tarafından kapatılmış.",
+            });
+
+          case "INVALID_STATUS":
+            return res.status(400).json({
+              message: "Bu sipariş artık iptal edilemez.",
+            });
+
+          case "CANCELLATION_EXPIRED":
+            return res.status(400).json({
+              message: "Sipariş iptal süresi dolmuş.",
+            });
+
+          case "CANCELLATION_CONFLICT":
+            return res.status(409).json({
+              message: "Sipariş durumu değişmiş. Lütfen tekrar kontrol edin.",
+            });
+        }
+      }
+
+      return res.status(200).json({
+        message: "Siparişiniz başarıyla iptal edildi. Ürün stokları güncellendi.",
+        order: result.order,
+      });
+    } catch (error) {
+      console.error("Müşteri sipariş iptal hatası:", error);
+
+      return res.status(500).json({
+        message: "Sipariş iptal edilirken bir hata oluştu.",
+      });
+    }
+  },
+);
+
 
 // Yeni sipariş oluştur
 app.post("/api/orders", authenticateUser, async (req, res) => {
@@ -1214,6 +1279,8 @@ app.post("/api/orders", authenticateUser, async (req, res) => {
     // Sepet verilerini doğrula
     for (const item of items) {
       if (
+        !item ||
+        typeof item !== "object" ||
         !Number.isInteger(item.productId) ||
         item.productId <= 0 ||
         !Number.isInteger(item.quantity) ||
@@ -1252,6 +1319,13 @@ app.post("/api/orders", authenticateUser, async (req, res) => {
 
       const orderItems = [];
 
+      // Güncel sipariş ayarlarını getir
+      const orderSettings = await tx.orderSettings.upsert({
+        where: { id: 1 },
+        update: {},
+        create: { id: 1 },
+      });
+
       for (const item of items) {
         const product = await tx.product.findFirst({
           where: {
@@ -1285,12 +1359,9 @@ app.post("/api/orders", authenticateUser, async (req, res) => {
         }
 
         // Fiyatı veritabanından al
-        const unitPriceInCents = Math.round(
-          Number(product.price) * 100,
-        );
+        const unitPriceInCents = Math.round(Number(product.price) * 100);
 
-        const lineTotalInCents =
-          unitPriceInCents * item.quantity;
+        const lineTotalInCents = unitPriceInCents * item.quantity;
 
         subtotalInCents += lineTotalInCents;
 
@@ -1306,32 +1377,31 @@ app.post("/api/orders", authenticateUser, async (req, res) => {
       }
 
       // Mağazanın güncel kargo ayarlarını getir
-const storeSettings = await tx.storeSettings.upsert({
-  where: { id: 1 },
-  update: {},
-  create: { id: 1 },
-});
+      const storeSettings = await tx.storeSettings.upsert({
+        where: { id: 1 },
+        update: {},
+        create: { id: 1 },
+      });
 
-// Kargo ücretini kuruş cinsinden hesapla
-const configuredShippingCost = Math.round(
-  Number(storeSettings.shippingCost) * 100,
-);
+      // Kargo ücretini kuruş cinsinden hesapla
+      const configuredShippingCost = Math.round(
+        Number(storeSettings.shippingCost) * 100,
+      );
 
-const freeShippingThreshold = Math.round(
-  Number(storeSettings.freeShippingThreshold) * 100,
-);
+      const freeShippingThreshold = Math.round(
+        Number(storeSettings.freeShippingThreshold) * 100,
+      );
 
-// Ücretsiz kargo koşulunu kontrol et
-const qualifiesForFreeShipping =
-  storeSettings.freeShippingEnabled &&
-  subtotalInCents >= freeShippingThreshold;
+      // Ücretsiz kargo koşulunu kontrol et
+      const qualifiesForFreeShipping =
+        storeSettings.freeShippingEnabled &&
+        subtotalInCents >= freeShippingThreshold;
 
-const shippingCostInCents = qualifiesForFreeShipping
-  ? 0
-  : configuredShippingCost;
+      const shippingCostInCents = qualifiesForFreeShipping
+        ? 0
+        : configuredShippingCost;
 
-const totalInCents =
-  subtotalInCents + shippingCostInCents;
+      const totalInCents = subtotalInCents + shippingCostInCents;
 
       return tx.order.create({
         data: {
@@ -1340,6 +1410,9 @@ const totalInCents =
           subtotal: subtotalInCents / 100,
           shippingCost: shippingCostInCents / 100,
           total: totalInCents / 100,
+
+          // Sipariş anındaki hazırlık süresini kaydet
+          preparationTimeDays: orderSettings.preparationTimeDays,
 
           recipientName: address.recipientName,
           phone: address.phone,
@@ -1385,6 +1458,7 @@ const totalInCents =
     });
   }
 });
+
 
 /* -------------------- ADMIN API -------------------- */
 
@@ -1432,8 +1506,17 @@ app.put(
         shippingCost,
         freeShippingEnabled,
         freeShippingThreshold,
+        logoUrl,
+        instagramUrl,
+        facebookUrl,
+        tiktokUrl,
+        carrierName,
+        trackingUrlTemplate,
+        estimatedDeliveryMinDays,
+        estimatedDeliveryMaxDays,
       } = req.body;
 
+      // Mağaza adı
       if (
         typeof storeName !== "string" ||
         !storeName.trim() ||
@@ -1444,17 +1527,18 @@ app.put(
         });
       }
 
+      // Mağaza açıklaması
       if (
         storeDescription !== null &&
         storeDescription !== undefined &&
-        (typeof storeDescription !== "string" ||
-          storeDescription.length > 1000)
+        (typeof storeDescription !== "string" || storeDescription.length > 1000)
       ) {
         return res.status(400).json({
           message: "Mağaza açıklaması geçersiz.",
         });
       }
 
+      // E-posta
       if (
         contactEmail !== null &&
         contactEmail !== undefined &&
@@ -1467,6 +1551,7 @@ app.put(
         });
       }
 
+      // Telefon
       if (
         contactPhone !== null &&
         contactPhone !== undefined &&
@@ -1477,6 +1562,42 @@ app.put(
         });
       }
 
+      // URL alanları
+      const urlFields = [
+        { value: logoUrl, label: "Logo URL" },
+        { value: instagramUrl, label: "Instagram URL" },
+        { value: facebookUrl, label: "Facebook URL" },
+        { value: tiktokUrl, label: "TikTok URL" },
+        { value: trackingUrlTemplate, label: "Kargo takip URL" },
+      ];
+
+      for (const field of urlFields) {
+        if (
+          field.value !== null &&
+          field.value !== undefined &&
+          field.value !== ""
+        ) {
+          if (typeof field.value !== "string") {
+            return res.status(400).json({
+              message: `${field.label} geçersiz.`,
+            });
+          }
+
+          try {
+            const parsedUrl = new URL(field.value.trim());
+
+            if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+              throw new Error("Geçersiz URL protokolü");
+            }
+          } catch {
+            return res.status(400).json({
+              message: `${field.label} geçerli bir URL olmalıdır.`,
+            });
+          }
+        }
+      }
+
+      // Kargo ücretleri
       const parsedShippingCost = Number(shippingCost);
       const parsedFreeShippingThreshold = Number(freeShippingThreshold);
 
@@ -1487,7 +1608,8 @@ app.put(
         parsedFreeShippingThreshold < 0
       ) {
         return res.status(400).json({
-          message: "Kargo ücretleri geçerli ve sıfırdan büyük veya eşit olmalıdır.",
+          message:
+            "Kargo ücretleri geçerli ve sıfırdan büyük veya eşit olmalıdır.",
         });
       }
 
@@ -1497,27 +1619,61 @@ app.put(
         });
       }
 
+      // Tahmini teslimat süreleri
+      const parsedMinDays = Number(estimatedDeliveryMinDays);
+      const parsedMaxDays = Number(estimatedDeliveryMaxDays);
+
+      if (
+        !Number.isInteger(parsedMinDays) ||
+        parsedMinDays < 1 ||
+        parsedMinDays > 90 ||
+        !Number.isInteger(parsedMaxDays) ||
+        parsedMaxDays < 1 ||
+        parsedMaxDays > 90 ||
+        parsedMinDays > parsedMaxDays
+      ) {
+        return res.status(400).json({
+          message:
+            "Tahmini teslimat süreleri 1-90 gün arasında olmalı ve minimum süre maksimum süreden büyük olmamalıdır.",
+        });
+      }
+
+      // Kargo firması
+      if (
+        carrierName !== null &&
+        carrierName !== undefined &&
+        (typeof carrierName !== "string" || carrierName.length > 100)
+      ) {
+        return res.status(400).json({
+          message: "Kargo firması bilgisi geçersiz.",
+        });
+      }
+
+      const settingsData = {
+        storeName: storeName.trim(),
+        storeDescription: storeDescription?.trim() || null,
+        contactEmail: contactEmail?.trim() || null,
+        contactPhone: contactPhone?.trim() || null,
+        shippingCost: parsedShippingCost,
+        freeShippingEnabled,
+        freeShippingThreshold: parsedFreeShippingThreshold,
+        logoUrl: logoUrl?.trim() || null,
+        instagramUrl: instagramUrl?.trim() || null,
+        facebookUrl: facebookUrl?.trim() || null,
+        tiktokUrl: tiktokUrl?.trim() || null,
+        carrierName: carrierName?.trim() || null,
+        trackingUrlTemplate: trackingUrlTemplate?.trim() || null,
+        estimatedDeliveryMinDays: parsedMinDays,
+        estimatedDeliveryMaxDays: parsedMaxDays,
+      };
+
       const settings = await prisma.storeSettings.upsert({
         where: { id: 1 },
         create: {
           id: 1,
-          storeName: storeName.trim(),
-          storeDescription: storeDescription?.trim() || null,
-          contactEmail: contactEmail?.trim() || null,
-          contactPhone: contactPhone?.trim() || null,
-          shippingCost: parsedShippingCost,
-          freeShippingEnabled,
-          freeShippingThreshold: parsedFreeShippingThreshold,
+          ...settingsData,
         },
-        update: {
-          storeName: storeName.trim(),
-          storeDescription: storeDescription?.trim() || null,
-          contactEmail: contactEmail?.trim() || null,
-          contactPhone: contactPhone?.trim() || null,
-          shippingCost: parsedShippingCost,
-          freeShippingEnabled,
-          freeShippingThreshold: parsedFreeShippingThreshold,
-        },
+        update: settingsData,
       });
 
       return res.status(200).json({
@@ -1533,6 +1689,267 @@ app.put(
     }
   },
 );
+
+// Mağazanın herkese açık görünüm ayarları
+app.get("/api/appearance-settings", async (_req, res) => {
+  try {
+    const settings = await prisma.appearanceSettings.upsert({
+      where: { id: 1 },
+      update: {},
+      create: { id: 1 },
+      select: {
+        announcementEnabled: true,
+        announcementText: true,
+        maintenanceMode: true,
+        homeHeroTitle: true,
+        homeHeroDescription: true,
+      },
+    });
+
+    res.json({ settings });
+  } catch (error) {
+    console.error("Görünüm ayarları alınamadı:", error);
+    res.status(500).json({
+      message: "Mağaza görünüm ayarları alınamadı.",
+    });
+  }
+});
+
+/* -------------------- ADMIN APPEARANCE SETTINGS API -------------------- */
+
+// Görünüm ayarlarını getir
+app.get(
+  "/api/admin/appearance-settings",
+  authenticateUser,
+  requireAdmin,
+  async (_req, res) => {
+    try {
+      const settings = await prisma.appearanceSettings.upsert({
+        where: { id: 1 },
+        update: {},
+        create: { id: 1 },
+      });
+
+      return res.status(200).json({
+        message: "Görünüm ayarları başarıyla getirildi.",
+        settings,
+      });
+    } catch (error) {
+      console.error("Görünüm ayarları getirme hatası:", error);
+
+      return res.status(500).json({
+        message: "Görünüm ayarları alınamadı.",
+      });
+    }
+  },
+);
+
+// Görünüm ayarlarını güncelle
+app.put(
+  "/api/admin/appearance-settings",
+  authenticateUser,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const {
+        announcementEnabled,
+        announcementText,
+        maintenanceMode,
+        homeHeroTitle,
+        homeHeroDescription,
+      } = req.body;
+
+      // Açma / kapatma alanlarını doğrula
+      if (
+        typeof announcementEnabled !== "boolean" ||
+        typeof maintenanceMode !== "boolean"
+      ) {
+        return res.status(400).json({
+          message: "Görünüm ayarları geçersiz.",
+        });
+      }
+
+      // Duyuru metnini doğrula
+      if (
+        announcementText !== null &&
+        announcementText !== undefined &&
+        (typeof announcementText !== "string" ||
+          announcementText.length > 300)
+      ) {
+        return res.status(400).json({
+          message: "Duyuru metni en fazla 300 karakter olabilir.",
+        });
+      }
+
+      if (
+        announcementEnabled &&
+        (typeof announcementText !== "string" ||
+          !announcementText.trim())
+      ) {
+        return res.status(400).json({
+          message: "Duyuru bandı açıkken bir duyuru metni girmelisiniz.",
+        });
+      }
+
+      // Ana sayfa başlığını doğrula
+      if (
+        homeHeroTitle !== null &&
+        homeHeroTitle !== undefined &&
+        (typeof homeHeroTitle !== "string" || homeHeroTitle.length > 120)
+      ) {
+        return res.status(400).json({
+          message: "Ana sayfa başlığı en fazla 120 karakter olabilir.",
+        });
+      }
+
+      // Ana sayfa açıklamasını doğrula
+      if (
+        homeHeroDescription !== null &&
+        homeHeroDescription !== undefined &&
+        (typeof homeHeroDescription !== "string" ||
+          homeHeroDescription.length > 600)
+      ) {
+        return res.status(400).json({
+          message: "Ana sayfa açıklaması en fazla 600 karakter olabilir.",
+        });
+      }
+
+      const settingsData = {
+        announcementEnabled,
+        announcementText: announcementText?.trim() || null,
+        maintenanceMode,
+        homeHeroTitle: homeHeroTitle?.trim() || null,
+        homeHeroDescription: homeHeroDescription?.trim() || null,
+      };
+
+      const settings = await prisma.appearanceSettings.upsert({
+        where: { id: 1 },
+        create: {
+          id: 1,
+          ...settingsData,
+        },
+        update: settingsData,
+      });
+
+      return res.status(200).json({
+        message: "Görünüm ayarları başarıyla kaydedildi.",
+        settings,
+      });
+    } catch (error) {
+      console.error("Görünüm ayarları güncelleme hatası:", error);
+
+      return res.status(500).json({
+        message: "Görünüm ayarları kaydedilemedi.",
+      });
+    }
+  },
+);
+
+/* -------------------- ADMIN ORDER SETTINGS API -------------------- */
+
+// Sipariş ayarlarını getir
+app.get(
+  "/api/admin/order-settings",
+  authenticateUser,
+  requireAdmin,
+  async (_req, res) => {
+    try {
+      const settings = await prisma.orderSettings.upsert({
+        where: { id: 1 },
+        update: {},
+        create: { id: 1 },
+      });
+
+      return res.status(200).json({
+        message: "Sipariş ayarları başarıyla getirildi.",
+        settings,
+      });
+    } catch (error) {
+      console.error("Sipariş ayarları getirme hatası:", error);
+
+      return res.status(500).json({
+        message: "Sipariş ayarları alınamadı.",
+      });
+    }
+  },
+);
+
+// Sipariş ayarlarını güncelle
+app.put(
+  "/api/admin/order-settings",
+  authenticateUser,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const {
+        preparationTimeDays,
+        allowCancellation,
+        cancellationWindowHours,
+      } = req.body;
+
+      const parsedPreparationTimeDays = Number(preparationTimeDays);
+      const parsedCancellationWindowHours = Number(
+        cancellationWindowHours,
+      );
+
+      // Hazırlık süresi kontrolü
+      if (
+        !Number.isInteger(parsedPreparationTimeDays) ||
+        parsedPreparationTimeDays < 0 ||
+        parsedPreparationTimeDays > 30
+      ) {
+        return res.status(400).json({
+          message: "Hazırlık süresi 0-30 gün arasında olmalıdır.",
+        });
+      }
+
+      // İptal izni kontrolü
+      if (typeof allowCancellation !== "boolean") {
+        return res.status(400).json({
+          message: "Sipariş iptal ayarı geçersiz.",
+        });
+      }
+
+      // İptal süresi kontrolü
+      if (
+        !Number.isInteger(parsedCancellationWindowHours) ||
+        parsedCancellationWindowHours < 1 ||
+        parsedCancellationWindowHours > 168
+      ) {
+        return res.status(400).json({
+          message: "İptal süresi 1-168 saat arasında olmalıdır.",
+        });
+      }
+
+      const settingsData = {
+        preparationTimeDays: parsedPreparationTimeDays,
+        allowCancellation,
+        cancellationWindowHours: parsedCancellationWindowHours,
+      };
+
+      const settings = await prisma.orderSettings.upsert({
+        where: { id: 1 },
+        create: {
+          id: 1,
+          ...settingsData,
+        },
+        update: settingsData,
+      });
+
+      return res.status(200).json({
+        message: "Sipariş ayarları başarıyla kaydedildi.",
+        settings,
+      });
+    } catch (error) {
+      console.error("Sipariş ayarları güncelleme hatası:", error);
+
+      return res.status(500).json({
+        message: "Sipariş ayarları kaydedilemedi.",
+      });
+    }
+  },
+);
+
 // Admin paneli dashboard verileri
 app.get(
   "/api/admin/dashboard",
@@ -1698,7 +2115,6 @@ app.get(
   },
 );
 
-
 /* -------------------- ADMIN ORDERS API -------------------- */
 
 // Admin tüm kullanıcıların siparişlerini görüntüleyebilir
@@ -1736,7 +2152,6 @@ app.get(
     }
   },
 );
-
 
 /* -------------------- ADMIN ORDER STATUS API -------------------- */
 
@@ -1803,9 +2218,9 @@ app.get(
     try {
       const products = await prisma.product.findMany({
         include: {
-  category: true,
-  subcategory: true,
-},
+          category: true,
+          subcategory: true,
+        },
         orderBy: {
           createdAt: "desc",
         },
@@ -1874,9 +2289,7 @@ app.post(
             !sizes.every((item) => typeof item === "string"))) ||
         (shoeSizes !== undefined &&
           (!Array.isArray(shoeSizes) ||
-            !shoeSizes.every(
-              (item) => Number.isInteger(item) && item > 0,
-            )))
+            !shoeSizes.every((item) => Number.isInteger(item) && item > 0)))
       ) {
         return res.status(400).json({
           message: "Ürün seçenekleri geçersiz.",
@@ -1893,19 +2306,19 @@ app.post(
         });
       }
       if (subcategoryId !== undefined && subcategoryId !== null) {
-  const subcategory = await prisma.subcategory.findFirst({
-    where: {
-      id: Number(subcategoryId),
-      categoryId: Number(categoryId),
-    },
-  });
+        const subcategory = await prisma.subcategory.findFirst({
+          where: {
+            id: Number(subcategoryId),
+            categoryId: Number(categoryId),
+          },
+        });
 
-  if (!subcategory) {
-    return res.status(400).json({
-      message: "Seçilen alt kategori bu ana kategoriye ait değil.",
-    });
-  }
-}
+        if (!subcategory) {
+          return res.status(400).json({
+            message: "Seçilen alt kategori bu ana kategoriye ait değil.",
+          });
+        }
+      }
 
       const slugBase = title
         .trim()
@@ -1932,23 +2345,21 @@ app.post(
           stock: Number(stock),
           imageUrl: imageUrl?.trim() || null,
           emoji:
-            typeof emoji === "string" && emoji.trim()
-              ? emoji.trim()
-              : "🛍️",
+            typeof emoji === "string" && emoji.trim() ? emoji.trim() : "🛍️",
           colors: colors ?? [],
           sizes: sizes ?? [],
           shoeSizes: shoeSizes ?? [],
           isActive: isActive ?? true,
           categoryId: Number(categoryId),
           subcategoryId:
-  subcategoryId !== undefined && subcategoryId !== null
-    ? Number(subcategoryId)
-    : null,
+            subcategoryId !== undefined && subcategoryId !== null
+              ? Number(subcategoryId)
+              : null,
         },
         include: {
-  category: true,
-  subcategory: true,
-},
+          category: true,
+          subcategory: true,
+        },
       });
 
       return res.status(201).json({
@@ -2007,10 +2418,7 @@ app.patch(
         });
       }
 
-      if (
-        title !== undefined &&
-        (typeof title !== "string" || !title.trim())
-      ) {
+      if (title !== undefined && (typeof title !== "string" || !title.trim())) {
         return res.status(400).json({
           message: "Ürün adı geçersiz.",
         });
@@ -2053,10 +2461,7 @@ app.patch(
         });
       }
 
-      if (
-        emoji !== undefined &&
-        (typeof emoji !== "string" || !emoji.trim())
-      ) {
+      if (emoji !== undefined && (typeof emoji !== "string" || !emoji.trim())) {
         return res.status(400).json({
           message: "Ürün simgesi geçersiz.",
         });
@@ -2071,29 +2476,21 @@ app.patch(
             !sizes.every((item) => typeof item === "string"))) ||
         (shoeSizes !== undefined &&
           (!Array.isArray(shoeSizes) ||
-            !shoeSizes.every(
-              (item) => Number.isInteger(item) && item > 0,
-            )))
+            !shoeSizes.every((item) => Number.isInteger(item) && item > 0)))
       ) {
         return res.status(400).json({
           message: "Ürün seçenekleri geçersiz.",
         });
       }
 
-      if (
-        isActive !== undefined &&
-        typeof isActive !== "boolean"
-      ) {
+      if (isActive !== undefined && typeof isActive !== "boolean") {
         return res.status(400).json({
           message: "Ürün durumu geçersiz.",
         });
       }
 
       if (categoryId !== undefined) {
-        if (
-          !Number.isInteger(Number(categoryId)) ||
-          Number(categoryId) <= 0
-        ) {
+        if (!Number.isInteger(Number(categoryId)) || Number(categoryId) <= 0) {
           return res.status(400).json({
             message: "Kategori seçimi geçersiz.",
           });
@@ -2110,24 +2507,24 @@ app.patch(
         }
       }
       const targetCategoryId =
-  categoryId !== undefined
-    ? Number(categoryId)
-    : existingProduct.categoryId;
+        categoryId !== undefined
+          ? Number(categoryId)
+          : existingProduct.categoryId;
 
-if (subcategoryId !== undefined && subcategoryId !== null) {
-  const subcategory = await prisma.subcategory.findFirst({
-    where: {
-      id: Number(subcategoryId),
-      categoryId: targetCategoryId,
-    },
-  });
+      if (subcategoryId !== undefined && subcategoryId !== null) {
+        const subcategory = await prisma.subcategory.findFirst({
+          where: {
+            id: Number(subcategoryId),
+            categoryId: targetCategoryId,
+          },
+        });
 
-  if (!subcategory) {
-    return res.status(400).json({
-      message: "Seçilen alt kategori bu ana kategoriye ait değil.",
-    });
-  }
-}
+        if (!subcategory) {
+          return res.status(400).json({
+            message: "Seçilen alt kategori bu ana kategoriye ait değil.",
+          });
+        }
+      }
 
       const product = await prisma.product.update({
         where: { id },
@@ -2149,15 +2546,15 @@ if (subcategoryId !== undefined && subcategoryId !== null) {
             categoryId: Number(categoryId),
           }),
           ...(subcategoryId !== undefined && {
-  subcategoryId:
-    subcategoryId === null ? null : Number(subcategoryId),
-}),
+            subcategoryId:
+              subcategoryId === null ? null : Number(subcategoryId),
+          }),
           ...(isActive !== undefined && { isActive }),
         },
         include: {
-  category: true,
-  subcategory: true,
-},
+          category: true,
+          subcategory: true,
+        },
       });
 
       return res.status(200).json({
@@ -2184,12 +2581,12 @@ app.get(
     try {
       const categories = await prisma.category.findMany({
         include: {
-  subcategories: {
-    orderBy: {
-      name: "asc",
-    },
-  },
-},
+          subcategories: {
+            orderBy: {
+              name: "asc",
+            },
+          },
+        },
         orderBy: {
           name: "asc",
         },
@@ -2208,7 +2605,6 @@ app.get(
   },
 );
 
-
 /* -------------------- ADMIN USERS API -------------------- */
 
 // Admin tüm kullanıcıları görüntüleyebilir
@@ -2219,9 +2615,7 @@ app.get(
   async (req, res) => {
     try {
       const search =
-        typeof req.query.search === "string"
-          ? req.query.search.trim()
-          : "";
+        typeof req.query.search === "string" ? req.query.search.trim() : "";
 
       const users = await prisma.user.findMany({
         where: search
@@ -2422,10 +2816,7 @@ app.get(
       const totalQuantity = validOrders.reduce(
         (sum, order) =>
           sum +
-          order.items.reduce(
-            (itemSum, item) => itemSum + item.quantity,
-            0,
-          ),
+          order.items.reduce((itemSum, item) => itemSum + item.quantity, 0),
         0,
       );
 
@@ -2443,44 +2834,41 @@ app.get(
       });
 
       // Günlük satış verileri
-      const dailySales = Array.from(
-        { length: requestedDays },
-        (_, index) => {
-          const date = new Date(startDate);
-          date.setDate(date.getDate() + index);
+      const dailySales = Array.from({ length: requestedDays }, (_, index) => {
+        const date = new Date(startDate);
+        date.setDate(date.getDate() + index);
 
-          const dateKey = [
-            date.getFullYear(),
-            String(date.getMonth() + 1).padStart(2, "0"),
-            String(date.getDate()).padStart(2, "0"),
+        const dateKey = [
+          date.getFullYear(),
+          String(date.getMonth() + 1).padStart(2, "0"),
+          String(date.getDate()).padStart(2, "0"),
+        ].join("-");
+
+        const dayOrders = validOrders.filter((order) => {
+          const orderDate = new Date(order.createdAt);
+
+          const orderKey = [
+            orderDate.getFullYear(),
+            String(orderDate.getMonth() + 1).padStart(2, "0"),
+            String(orderDate.getDate()).padStart(2, "0"),
           ].join("-");
 
-          const dayOrders = validOrders.filter((order) => {
-            const orderDate = new Date(order.createdAt);
+          return orderKey === dateKey;
+        });
 
-            const orderKey = [
-              orderDate.getFullYear(),
-              String(orderDate.getMonth() + 1).padStart(2, "0"),
-              String(orderDate.getDate()).padStart(2, "0"),
-            ].join("-");
-
-            return orderKey === dateKey;
-          });
-
-          return {
-            date: dateKey,
-            label: date.toLocaleDateString("tr-TR", {
-              day: "2-digit",
-              month: "short",
-            }),
-            revenue: dayOrders.reduce(
-              (sum, order) => sum + Number(order.total),
-              0,
-            ),
-            orderCount: dayOrders.length,
-          };
-        },
-      );
+        return {
+          date: dateKey,
+          label: date.toLocaleDateString("tr-TR", {
+            day: "2-digit",
+            month: "short",
+          }),
+          revenue: dayOrders.reduce(
+            (sum, order) => sum + Number(order.total),
+            0,
+          ),
+          orderCount: dayOrders.length,
+        };
+      });
 
       // En çok satılan ürünler
       const productSales = new Map<
@@ -2524,9 +2912,7 @@ app.get(
           validOrderCount,
           cancelledOrderCount: statusCounts.CANCELLED,
           averageOrderValue:
-            validOrderCount > 0
-              ? totalRevenue / validOrderCount
-              : 0,
+            validOrderCount > 0 ? totalRevenue / validOrderCount : 0,
           totalQuantity,
         },
 
@@ -2543,7 +2929,6 @@ app.get(
     }
   },
 );
-
 
 app.listen(PORT, () => {
   console.log(`ShopSphere backend is running on http://localhost:${PORT}`);

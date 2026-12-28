@@ -11,6 +11,14 @@ type StoreSettings = {
   shippingCost: number | string;
   freeShippingEnabled: boolean;
   freeShippingThreshold: number | string;
+  logoUrl: string | null;
+  instagramUrl: string | null;
+  facebookUrl: string | null;
+  tiktokUrl: string | null;
+  carrierName: string | null;
+  trackingUrlTemplate: string | null;
+  estimatedDeliveryMinDays: number;
+  estimatedDeliveryMaxDays: number;
 };
 
 const API_URL = "http://localhost:4000/api";
@@ -23,6 +31,14 @@ const initialSettings: StoreSettings = {
   shippingCost: 0,
   freeShippingEnabled: false,
   freeShippingThreshold: 0,
+  logoUrl: "",
+  instagramUrl: "",
+  facebookUrl: "",
+  tiktokUrl: "",
+  carrierName: "",
+  trackingUrlTemplate: "",
+  estimatedDeliveryMinDays: 2,
+  estimatedDeliveryMaxDays: 5,
 };
 
 export default function AdminSettingsPage() {
@@ -110,6 +126,12 @@ export default function AdminSettingsPage() {
             freeShippingThreshold: Number(
               settings.freeShippingThreshold
             ),
+            estimatedDeliveryMinDays: Number(
+              settings.estimatedDeliveryMinDays
+            ),
+            estimatedDeliveryMaxDays: Number(
+              settings.estimatedDeliveryMaxDays
+            ),
           }),
         }
       );
@@ -177,7 +199,6 @@ export default function AdminSettingsPage() {
   return (
     <main className="min-h-screen bg-[#f7f7f5] p-5 text-[#252525] md:p-8 xl:p-10">
       <div className="mx-auto w-full max-w-[1200px]">
-
         {/* HEADER */}
         <section className="mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
           <div>
@@ -188,7 +209,8 @@ export default function AdminSettingsPage() {
               Mağaza Ayarları
             </h1>
             <p className="mt-2 text-sm text-gray-500">
-              Mağazanızın genel bilgilerini ve sipariş koşullarını yönetin.
+              Mağazanızın genel bilgilerini, iletişim ve kargo
+              koşullarını yönetin.
             </p>
           </div>
 
@@ -221,10 +243,8 @@ export default function AdminSettingsPage() {
 
         <form onSubmit={handleSave}>
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-
             {/* MAIN SETTINGS */}
             <div className="space-y-6 xl:col-span-2">
-
               {/* STORE INFORMATION */}
               <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm md:p-7">
                 <div className="mb-6 flex items-start gap-4">
@@ -236,7 +256,8 @@ export default function AdminSettingsPage() {
                       Mağaza Bilgileri
                     </h2>
                     <p className="mt-1 text-sm text-gray-400">
-                      Mağazanızın kimliğini ve iletişim bilgilerini düzenleyin.
+                      Mağazanızın kimliğini ve iletişim bilgilerini
+                      düzenleyin.
                     </p>
                   </div>
                 </div>
@@ -277,6 +298,37 @@ export default function AdminSettingsPage() {
                       {(settings.storeDescription ?? "").length}/1000
                     </p>
                   </FormField>
+
+                  <FormField
+                    label="Mağaza logo URL"
+                    description="Mağazanızın logosunun görsel bağlantısını girin."
+                  >
+                    <input
+                      type="url"
+                      value={settings.logoUrl ?? ""}
+                      onChange={(event) =>
+                        updateField("logoUrl", event.target.value)
+                      }
+                      placeholder="https://example.com/logo.png"
+                      className="settings-input"
+                    />
+                  </FormField>
+
+                  {settings.logoUrl && (
+                    <div className="rounded-xl border border-gray-100 bg-[#faf9f6] p-4">
+                      <p className="mb-3 text-xs font-semibold text-gray-500">
+                        Logo önizlemesi
+                      </p>
+                      <img
+                        src={settings.logoUrl}
+                        alt="Mağaza logosu önizlemesi"
+                        className="max-h-24 max-w-full object-contain"
+                        onError={(event) => {
+                          event.currentTarget.style.display = "none";
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
               </section>
 
@@ -291,7 +343,8 @@ export default function AdminSettingsPage() {
                       İletişim Bilgileri
                     </h2>
                     <p className="mt-1 text-sm text-gray-400">
-                      Müşterilerinizin mağazanızla iletişim kurmasını sağlayın.
+                      Müşterilerinizin mağazanızla iletişim kurmasını
+                      sağlayın.
                     </p>
                   </div>
                 </div>
@@ -323,6 +376,61 @@ export default function AdminSettingsPage() {
                 </div>
               </section>
 
+              {/* SOCIAL MEDIA */}
+              <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm md:p-7">
+                <div className="mb-6 flex items-start gap-4">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-pink-50 text-xl text-pink-600">
+                    ◎
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-bold">
+                      Sosyal Medya Hesapları
+                    </h2>
+                    <p className="mt-1 text-sm text-gray-400">
+                      Mağazanızın sosyal medya bağlantılarını ekleyin.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-5">
+                  <FormField label="Instagram">
+                    <input
+                      type="url"
+                      value={settings.instagramUrl ?? ""}
+                      onChange={(event) =>
+                        updateField("instagramUrl", event.target.value)
+                      }
+                      placeholder="https://www.instagram.com/..."
+                      className="settings-input"
+                    />
+                  </FormField>
+
+                  <FormField label="Facebook">
+                    <input
+                      type="url"
+                      value={settings.facebookUrl ?? ""}
+                      onChange={(event) =>
+                        updateField("facebookUrl", event.target.value)
+                      }
+                      placeholder="https://www.facebook.com/..."
+                      className="settings-input"
+                    />
+                  </FormField>
+
+                  <FormField label="TikTok">
+                    <input
+                      type="url"
+                      value={settings.tiktokUrl ?? ""}
+                      onChange={(event) =>
+                        updateField("tiktokUrl", event.target.value)
+                      }
+                      placeholder="https://www.tiktok.com/@..."
+                      className="settings-input"
+                    />
+                  </FormField>
+                </div>
+              </section>
+
               {/* SHIPPING SETTINGS */}
               <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm md:p-7">
                 <div className="mb-6 flex items-start gap-4">
@@ -331,10 +439,11 @@ export default function AdminSettingsPage() {
                   </div>
                   <div>
                     <h2 className="text-lg font-bold">
-                      Kargo Ayarları
+                      Kargo ve Teslimat Ayarları
                     </h2>
                     <p className="mt-1 text-sm text-gray-400">
-                      Siparişlerde uygulanacak kargo ücretlerini belirleyin.
+                      Kargo ücretlerini, taşıyıcıyı ve tahmini teslimat
+                      sürelerini belirleyin.
                     </p>
                   </div>
                 </div>
@@ -359,7 +468,8 @@ export default function AdminSettingsPage() {
                           Ücretsiz kargo
                         </p>
                         <p className="mt-1 text-xs leading-5 text-gray-500">
-                          Belirlediğiniz sepet tutarına ulaşan siparişlerde kargo ücretsiz olsun.
+                          Belirlediğiniz sepet tutarına ulaşan siparişlerde
+                          kargo ücretsiz olsun.
                         </p>
                       </div>
 
@@ -406,9 +516,110 @@ export default function AdminSettingsPage() {
                     )}
                   </div>
 
+                  <div className="border-t border-gray-100 pt-6">
+                    <h3 className="mb-5 text-sm font-bold">
+                      Kargo Firması ve Takip
+                    </h3>
+
+                    <div className="space-y-5">
+                      <FormField
+                        label="Kargo firması"
+                        description="Siparişlerin gönderileceği kargo firmasının adı."
+                      >
+                        <input
+                          type="text"
+                          maxLength={100}
+                          value={settings.carrierName ?? ""}
+                          onChange={(event) =>
+                            updateField("carrierName", event.target.value)
+                          }
+                          placeholder="Örn. Yurtiçi Kargo"
+                          className="settings-input"
+                        />
+                      </FormField>
+
+                      <FormField
+                        label="Kargo takip URL şablonu"
+                        description="Takip numarasının ekleneceği bölüme {trackingNumber} yazın."
+                      >
+                        <input
+                          type="url"
+                          value={settings.trackingUrlTemplate ?? ""}
+                          onChange={(event) =>
+                            updateField(
+                              "trackingUrlTemplate",
+                              event.target.value
+                            )
+                          }
+                          placeholder="https://kargo.com/takip/{trackingNumber}"
+                          className="settings-input"
+                        />
+                      </FormField>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-gray-100 pt-6">
+                    <h3 className="mb-2 text-sm font-bold">
+                      Tahmini Teslimat Süresi
+                    </h3>
+                    <p className="mb-5 text-xs leading-5 text-gray-400">
+                      Müşterilerinize gösterilecek tahmini teslimat aralığını
+                      belirleyin.
+                    </p>
+
+                    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                      <FormField label="Minimum teslimat (gün)">
+                        <input
+                          type="number"
+                          min={1}
+                          max={90}
+                          step={1}
+                          required
+                          value={settings.estimatedDeliveryMinDays}
+                          onChange={(event) =>
+                            updateField(
+                              "estimatedDeliveryMinDays",
+                              Number(event.target.value)
+                            )
+                          }
+                          className="settings-input"
+                        />
+                      </FormField>
+
+                      <FormField label="Maksimum teslimat (gün)">
+                        <input
+                          type="number"
+                          min={1}
+                          max={90}
+                          step={1}
+                          required
+                          value={settings.estimatedDeliveryMaxDays}
+                          onChange={(event) =>
+                            updateField(
+                              "estimatedDeliveryMaxDays",
+                              Number(event.target.value)
+                            )
+                          }
+                          className="settings-input"
+                        />
+                      </FormField>
+                    </div>
+
+                    {settings.estimatedDeliveryMinDays >
+                      settings.estimatedDeliveryMaxDays && (
+                      <p className="mt-3 text-xs font-medium text-rose-600">
+                        Minimum teslimat süresi maksimum süreden büyük
+                        olamaz.
+                      </p>
+                    )}
+                  </div>
+
                   <div className="rounded-xl border border-amber-100 bg-amber-50/70 p-4">
                     <p className="text-xs leading-6 text-amber-800">
-                      <strong>Bilgilendirme:</strong> Bu ayarlar yeni oluşturulacak siparişlere uygulanır. Daha önce verilmiş siparişlerin kayıtlı kargo ücretleri değişmez.
+                      <strong>Bilgilendirme:</strong> Bu ayarlar yeni
+                      oluşturulacak siparişler için kullanılacaktır.
+                      Daha önce verilmiş siparişlerin kayıtlı kargo
+                      ücretleri değişmez.
                     </p>
                   </div>
                 </div>
@@ -417,14 +628,14 @@ export default function AdminSettingsPage() {
 
             {/* SIDE PANEL */}
             <aside className="space-y-6">
-
               {/* SAVE CARD */}
               <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm md:p-6">
                 <h2 className="text-base font-bold">
                   Değişiklikleri Kaydet
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-gray-400">
-                  Yaptığınız değişiklikleri kaydederek mağaza ayarlarınızı güncelleyin.
+                  Yaptığınız değişiklikleri kaydederek mağaza
+                  ayarlarınızı güncelleyin.
                 </p>
 
                 <button
@@ -472,14 +683,10 @@ export default function AdminSettingsPage() {
                 </div>
 
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm text-gray-500">
-                      Standart kargo
-                    </span>
-                    <strong className="text-sm">
-                      {formatCurrency(settings.shippingCost)}
-                    </strong>
-                  </div>
+                  <SummaryRow
+                    label="Standart kargo"
+                    value={formatCurrency(settings.shippingCost)}
+                  />
 
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-sm text-gray-500">
@@ -497,21 +704,35 @@ export default function AdminSettingsPage() {
                   </div>
 
                   {settings.freeShippingEnabled && (
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-sm text-gray-500">
-                        Alt limit
-                      </span>
-                      <strong className="text-sm">
-                        {formatCurrency(settings.freeShippingThreshold)}
-                      </strong>
-                    </div>
+                    <SummaryRow
+                      label="Alt limit"
+                      value={formatCurrency(
+                        settings.freeShippingThreshold
+                      )}
+                    />
                   )}
+
+                  <div className="border-t border-gray-100 pt-4">
+                    <SummaryRow
+                      label="Kargo firması"
+                      value={settings.carrierName || "Belirtilmedi"}
+                    />
+
+                    <div className="mt-4">
+                      <SummaryRow
+                        label="Tahmini teslimat"
+                        value={`${settings.estimatedDeliveryMinDays}-${settings.estimatedDeliveryMaxDays} gün`}
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 <div className="mt-5 rounded-xl bg-[#faf9f6] p-4">
                   <p className="text-xs leading-5 text-gray-500">
                     {settings.freeShippingEnabled
-                      ? `${formatCurrency(settings.freeShippingThreshold)} ve üzerindeki sepetlerde kargo ücretsiz uygulanır.`
+                      ? `${formatCurrency(
+                          settings.freeShippingThreshold
+                        )} ve üzerindeki sepetlerde kargo ücretsiz uygulanır.`
                       : "Şu anda ücretsiz kargo uygulaması etkin değil."}
                   </p>
                 </div>
@@ -533,7 +754,8 @@ export default function AdminSettingsPage() {
                   </div>
                 </div>
                 <p className="mt-4 text-xs leading-5 text-gray-500">
-                  Mağaza ve kargo bilgileriniz merkezi olarak veritabanında saklanır.
+                  Mağaza ve kargo bilgileriniz merkezi olarak
+                  veritabanında saklanır.
                 </p>
               </section>
             </aside>
@@ -612,15 +834,28 @@ function MoneyInput({
         step="0.01"
         required
         value={value}
-        onChange={(event) =>
-          onChange(event.target.value)
-        }
+        onChange={(event) => onChange(event.target.value)}
         placeholder="0.00"
         className="settings-input pr-12"
       />
       <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-gray-400">
         ₺
       </span>
+    </div>
+  );
+}
+
+function SummaryRow({
+  label,
+  value,
+}: {
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-sm text-gray-500">{label}</span>
+      <strong className="text-right text-sm">{value}</strong>
     </div>
   );
 }

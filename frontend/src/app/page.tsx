@@ -1,4 +1,3 @@
-
 import Image from "next/image";
 import ProductList from "@/components/ProductList";
 import Header from "@/components/Header";
@@ -22,13 +21,29 @@ type ApiProduct = {
     name: string;
   };
   categoryId: number;
-subcategoryId: number | null;
-subcategory: {
-  id: number;
-  name: string;
-  slug: string;
-  categoryId: number;
-} | null;
+  subcategoryId: number | null;
+  subcategory: {
+    id: number;
+    name: string;
+    slug: string;
+    categoryId: number;
+  } | null;
+};
+
+type AppearanceSettings = {
+  announcementEnabled: boolean;
+  announcementText: string | null;
+  maintenanceMode: boolean;
+  homeHeroTitle: string | null;
+  homeHeroDescription: string | null;
+};
+
+const defaultAppearanceSettings: AppearanceSettings = {
+  announcementEnabled: false,
+  announcementText: null,
+  maintenanceMode: false,
+  homeHeroTitle: null,
+  homeHeroDescription: null,
 };
 
 async function getProducts(): Promise<Product[]> {
@@ -49,8 +64,8 @@ async function getProducts(): Promise<Product[]> {
       title: product.title,
       category: product.category.name,
       categoryId: product.categoryId,
-subcategoryId: product.subcategoryId,
-subcategory: product.subcategory,
+      subcategoryId: product.subcategoryId,
+      subcategory: product.subcategory,
       price: Number(product.price),
       emoji: product.emoji,
       imageUrl: product.imageUrl ?? undefined,
@@ -63,6 +78,31 @@ subcategory: product.subcategory,
   } catch (error) {
     console.error("ShopSphere ürün API hatası:", error);
     return [];
+  }
+}
+
+async function getAppearanceSettings(): Promise<AppearanceSettings> {
+  try {
+    const response = await fetch(
+      "http://localhost:4000/api/appearance-settings",
+      {
+        cache: "no-store",
+      },
+    );
+
+    if (!response.ok) {
+      throw new Error("Görünüm ayarları alınamadı.");
+    }
+
+    const data = await response.json();
+
+    return {
+      ...defaultAppearanceSettings,
+      ...data.settings,
+    };
+  } catch (error) {
+    console.error("ShopSphere görünüm ayarları hatası:", error);
+    return defaultAppearanceSettings;
   }
 }
 
@@ -98,11 +138,94 @@ const categories = [
 ];
 
 export default async function Home() {
-  const products = await getProducts();
+  const [products, appearance] = await Promise.all([
+    getProducts(),
+    getAppearanceSettings(),
+  ]);
+
   const heroProduct = products.find((product) => product.imageUrl);
+
+  const heroTitle = appearance.homeHeroTitle?.trim() || null;
+
+  const heroDescription =
+    appearance.homeHeroDescription?.trim() ||
+    "Tarzını yansıtan, yaşamına değer katan özel seçimleri keşfet. Zamansız tasarımlar ve günlük hayatına eşlik edecek ürünler ShopSphere'te.";
+
+  // Bakım modu aktifse mağaza ana sayfası yerine bakım ekranı gösterilir.
+  if (appearance.maintenanceMode) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#faf9f6] px-6 py-16 text-[#252525]">
+        <div className="w-full max-w-xl text-center">
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-white text-3xl shadow-sm">
+            ◈
+          </div>
+
+          <p className="mt-8 text-xs font-semibold uppercase tracking-[0.25em] text-amber-700">
+            ShopSphere
+          </p>
+
+          <h1 className="mt-5 text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
+            Kısa bir mola,
+            <br />
+            daha güzel bir deneyim.
+          </h1>
+
+          <p className="mx-auto mt-6 max-w-md text-base leading-8 text-gray-500">
+            Mağazamızı sizin için daha iyi hale getirmek üzere çalışmalarımıza
+            devam ediyoruz. Çok yakında yeniden burada olacağız.
+          </p>
+
+          <div className="mx-auto mt-9 flex w-fit items-center gap-3 rounded-full border border-[#e8e1d7] bg-white px-5 py-3">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-amber-600" />
+            <span className="text-xs font-medium text-gray-600">
+              Bakım çalışması devam ediyor
+            </span>
+          </div>
+
+          <p className="mt-12 text-xs text-gray-400">
+            © 2026 ShopSphere. Tüm hakları saklıdır.
+          </p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#faf9f6] text-[#252525]">
+      {/* PREMIUM ANIMASYONLU DUYURU BARI */}
+      {appearance.announcementEnabled &&
+        appearance.announcementText?.trim() && (
+          <div className="relative overflow-hidden border-b border-amber-500/30 bg-[#252525] py-3 text-white">
+            {/* Hafif amber ışık efekti */}
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-amber-600/10 via-transparent to-amber-600/10" />
+
+            <div className="relative mx-auto flex max-w-7xl items-center gap-4 px-4">
+              {/* Sabit fırsat rozeti */}
+              <div className="z-10 flex shrink-0 items-center gap-2 rounded-full border border-amber-500/40 bg-[#252525] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-amber-300 shadow-lg sm:text-[11px]">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />
+                Özel Fırsat
+              </div>
+
+              {/* Kayan duyuru metni */}
+              <div className="min-w-0 flex-1 overflow-hidden">
+                <div className="announcement-marquee flex w-max items-center gap-12">
+                  <span className="whitespace-nowrap text-xs font-medium tracking-wide text-white sm:text-sm">
+                    {appearance.announcementText}
+                  </span>
+
+                  <span className="text-amber-400">✦</span>
+
+                  <span className="whitespace-nowrap text-xs font-medium tracking-wide text-white sm:text-sm">
+                    {appearance.announcementText}
+                  </span>
+
+                  <span className="text-amber-400">✦</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
       <Header />
 
       {/* HERO */}
@@ -116,18 +239,22 @@ export default async function Home() {
               </span>
             </div>
 
-            <h1 className="max-w-2xl text-5xl font-semibold leading-[1.08] tracking-[-0.04em] sm:text-6xl lg:text-7xl">
-              Küçük detaylar,
-              <br />
-              <span className="font-serif italic text-amber-700">
-                büyük farklar.
-              </span>
-            </h1>
+            {heroTitle ? (
+              <h1 className="max-w-2xl whitespace-pre-line text-5xl font-semibold leading-[1.08] tracking-[-0.04em] sm:text-6xl lg:text-7xl">
+                {heroTitle}
+              </h1>
+            ) : (
+              <h1 className="max-w-2xl text-5xl font-semibold leading-[1.08] tracking-[-0.04em] sm:text-6xl lg:text-7xl">
+                Küçük detaylar,
+                <br />
+                <span className="font-serif italic text-amber-700">
+                  büyük farklar.
+                </span>
+              </h1>
+            )}
 
             <p className="mt-7 max-w-md text-base leading-8 text-gray-500 sm:text-lg">
-              Tarzını yansıtan, yaşamına değer katan özel seçimleri keşfet.
-              Zamansız tasarımlar ve günlük hayatına eşlik edecek ürünler
-              ShopSphere&apos;te.
+              {heroDescription}
             </p>
 
             <div className="mt-9 flex flex-wrap items-center gap-4">
@@ -155,7 +282,9 @@ export default async function Home() {
               <div className="h-10 w-px bg-[#e7e1d8]" />
               <div>
                 <p className="text-xl font-semibold">ShopSphere</p>
-                <p className="mt-1 text-xs text-gray-500">Yeni keşiflerin adresi</p>
+                <p className="mt-1 text-xs text-gray-500">
+                  Yeni keşiflerin adresi
+                </p>
               </div>
             </div>
           </div>
@@ -286,7 +415,10 @@ export default async function Home() {
       </section>
 
       {/* ÜRÜNLER */}
-      <section id="products" className="bg-[#faf9f6] px-5 py-20 sm:px-8 md:py-24">
+      <section
+        id="products"
+        className="bg-[#faf9f6] px-5 py-20 sm:px-8 md:py-24"
+      >
         <div className="mx-auto max-w-7xl">
           <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
             <div>
@@ -320,7 +452,8 @@ export default async function Home() {
               </p>
 
               <p className="mt-2 text-sm text-gray-500">
-                Lütfen backend sunucusunun çalıştığından emin olup tekrar deneyin.
+                Lütfen backend sunucusunun çalıştığından emin olup tekrar
+                deneyin.
               </p>
             </div>
           )}
@@ -343,8 +476,8 @@ export default async function Home() {
               </h2>
 
               <p className="mt-5 max-w-lg text-sm leading-7 text-white/60">
-                Günlük yaşamından ilham alan koleksiyonlarımızla
-                alışverişini keyifli bir keşfe dönüştür.
+                Günlük yaşamından ilham alan koleksiyonlarımızla alışverişini
+                keyifli bir keşfe dönüştür.
               </p>
             </div>
 
@@ -367,8 +500,8 @@ export default async function Home() {
             </a>
 
             <p className="mt-4 max-w-xs text-sm leading-7 text-gray-500">
-              Alışveriş deneyimini daha kolay, daha modern ve daha keyifli
-              hale getiriyoruz.
+              Alışveriş deneyimini daha kolay, daha modern ve daha keyifli hale
+              getiriyoruz.
             </p>
           </div>
 

@@ -13,6 +13,8 @@ const menuItems = [
   { label: "Kullanıcı Yönetimi", icon: "♙", href: "/admin/users" },
   { label: "Raporlar", icon: "▥", href: "/admin/reports" },
   { label: "Ayarlar", icon: "⚙", href: "/admin/settings" },
+  { label: "Sipariş Ayarları", icon: "◷", href: "/admin/order-settings" },
+  { label: "Görünüm Ayarları", icon: "◐", href: "/admin/appearance" },
 ];
 
 export default function AdminLayout({

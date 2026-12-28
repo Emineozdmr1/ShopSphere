@@ -62,3 +62,30 @@ body {
     transition: none;
   }
 }
+
+/* Premium duyuru çubuğu animasyonu */
+.announcement-marquee {
+  display: flex;
+  width: max-content;
+  animation: announcement-scroll 24s linear infinite;
+}
+
+.announcement-marquee:hover {
+  animation-play-state: paused;
+}
+
+@keyframes announcement-scroll {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .announcement-marquee {
+    animation: none;
+  }
+}

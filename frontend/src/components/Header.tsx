@@ -12,6 +12,8 @@ export default function Header() {
   const router = useRouter();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
+  const isAdmin = user?.role === "ADMIN";
+
   const initials = user?.name
     .split(" ")
     .filter(Boolean)
@@ -60,11 +62,11 @@ export default function Header() {
         </nav>
 
         {/* Sepet ve Kullanıcı Alanı */}
-        <div className="flex items-center gap-5">
+        <div className="flex items-center gap-3 sm:gap-5">
           {/* Sepetim */}
           <Link
             href="/cart"
-            className="rounded-full bg-[#252525] px-5 py-2.5 text-white transition hover:bg-amber-600"
+            className="rounded-full bg-[#252525] px-4 py-2.5 text-white transition hover:bg-amber-600 sm:px-5"
           >
             <span className="flex items-center gap-2 text-sm">
               Sepetim
@@ -124,6 +126,30 @@ export default function Header() {
                   </div>
 
                   <div className="p-2">
+                    {isAdmin && (
+                      <Link
+                        href="/admin"
+                        role="menuitem"
+                        onClick={() => setIsMenuOpen(false)}
+                        className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-amber-800 transition hover:bg-amber-50"
+                      >
+                        <svg
+                          className="h-5 w-5"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth={1.7}
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M4 13h6V4H4v9Zm10 7h6V11h-6v9Zm0-16v3h6V4h-6ZM4 20h6v-3H4v3Z"
+                          />
+                        </svg>
+                        Yönetim Paneline Git
+                      </Link>
+                    )}
+
                     <Link
                       href="/profile"
                       role="menuitem"

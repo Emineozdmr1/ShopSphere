@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import type { ReactNode } from "react";
+import { useAuth } from "@/context/AuthContext";
 
 export type CartItem = {
   productId: number;
@@ -29,15 +30,30 @@ type CartContextType = {
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
-const CART_STORAGE_KEY = "shopsphere-cart";
+function getCartStorageKey(userId: number | null) {
+  return userId !== null
+    ? `shopsphere-cart-user-${userId}`
+    : "shopsphere-cart-guest";
+}
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const [isLoaded, setIsLoaded] = useState(false);
+  const { user, isLoading: authLoading } = useAuth();
 
+  const storageKey = getCartStorageKey(user?.id ?? null);
+
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+
+  // Kullanıcı değiştiğinde onun kendi sepetini yükle
   useEffect(() => {
+    if (authLoading) {
+      return;
+    }
+
+    setLoadedKey(null);
+
     try {
-      const savedCart = localStorage.getItem(CART_STORAGE_KEY);
+      const savedCart = localStorage.getItem(storageKey);
 
       if (savedCart) {
         const parsedCart: unknown = JSON.parse(savedCart);
@@ -54,26 +70,32 @@ export function CartProvider({ children }: { children: ReactNode }) {
           );
 
           setCart(validCart);
+        } else {
+          setCart([]);
         }
+      } else {
+        setCart([]);
       }
     } catch (error) {
       console.error("Sepet yüklenirken hata oluştu:", error);
-    } finally {
-      setIsLoaded(true);
+      setCart([]);
     }
-  }, []);
 
+    setLoadedKey(storageKey);
+  }, [storageKey, authLoading]);
+
+  // Sepeti yalnızca ilgili kullanıcının anahtarına kaydet
   useEffect(() => {
-    if (!isLoaded) {
+    if (authLoading || loadedKey !== storageKey) {
       return;
     }
 
     try {
-      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+      localStorage.setItem(storageKey, JSON.stringify(cart));
     } catch (error) {
       console.error("Sepet kaydedilirken hata oluştu:", error);
     }
-  }, [cart, isLoaded]);
+  }, [cart, storageKey, loadedKey, authLoading]);
 
   function addToCart(productId: number, option = "Standart") {
     setCart((currentCart) => {

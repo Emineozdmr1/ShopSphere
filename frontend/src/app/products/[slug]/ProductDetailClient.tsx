@@ -3,9 +3,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import type { Product } from "@/data/products";
 import ProductOptionsModal from "@/components/ProductOptionsModal";
 import { useCart } from "@/components/CartContext";
+import Toast from "@/components/Toast";
 
 export default function ProductDetailClient({
   product,
@@ -13,12 +15,14 @@ export default function ProductDetailClient({
   product: Product;
 }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState("");
   const { addToCart } = useCart();
 
-  function handleAddToCart(option: string) {
-    addToCart(product.id, option);
-    setIsModalOpen(false);
-  }
+ function handleAddToCart(option: string) {
+  addToCart(product.id, option);
+  setIsModalOpen(false);
+  setToastMessage("Ürün başarıyla sepetinize eklendi.");
+}
 
   return (
     <main className="min-h-screen bg-[#faf9f6] px-6 py-16 text-[#252525]">
@@ -31,10 +35,25 @@ export default function ProductDetailClient({
         </Link>
 
         <div className="mt-10 grid gap-12 lg:grid-cols-2">
-          <div className="flex min-h-[450px] items-center justify-center rounded-3xl bg-[#eee9e1]">
-            <span className="text-[160px]">{product.emoji}</span>
+          {/* Ürün görseli */}
+          <div className="relative min-h-[450px] overflow-hidden rounded-3xl bg-[#eee9e1]">
+            {product.imageUrl ? (
+              <Image
+                src={product.imageUrl}
+                alt={product.title}
+                fill
+                sizes="(max-width: 1024px) 100vw, 50vw"
+                className="object-contain p-6"
+                unoptimized
+              />
+            ) : (
+              <div className="flex min-h-[450px] items-center justify-center">
+                <span className="text-[160px]">{product.emoji}</span>
+              </div>
+            )}
           </div>
 
+          {/* Ürün bilgileri */}
           <div className="flex flex-col justify-center">
             <p className="text-sm font-medium uppercase tracking-widest text-amber-600">
               {product.category}
@@ -126,6 +145,13 @@ export default function ProductDetailClient({
           onAddToCart={handleAddToCart}
         />
       )}
+      {toastMessage && (
+        <Toast
+          message={toastMessage}
+          onClose={() => setToastMessage("")}
+        />
+      )}
     </main>
   );
+  
 }

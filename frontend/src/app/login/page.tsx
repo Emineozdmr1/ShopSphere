@@ -50,11 +50,22 @@ export default function LoginPage() {
       }
 
       // Giriş sonrası kullanıcı bilgisini AuthContext'e aktar
-      await refreshUser();
+     // Giriş sonrası güncel kullanıcı bilgisini al
+const currentUser = await refreshUser();
 
-      // Ana sayfaya yönlendir
-      router.push("/");
-      router.refresh();
+if (!currentUser) {
+  setError("Kullanıcı bilgileri alınamadı. Lütfen tekrar giriş yapın.");
+  return;
+}
+
+// Kullanıcının rolüne göre yönlendir
+if (currentUser.role === "ADMIN") {
+  router.replace("/admin");
+} else {
+  router.replace("/");
+}
+
+router.refresh();
     } catch {
       setError(
         "Sunucuya bağlanılamadı. Backend'in çalıştığından emin olun.",

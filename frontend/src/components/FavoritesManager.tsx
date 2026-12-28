@@ -1,6 +1,8 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 
 type FavoriteProduct = {
   id: number;
@@ -9,6 +11,7 @@ type FavoriteProduct = {
   description: string;
   price: string | number;
   emoji: string;
+  imageUrl?: string | null;
   category: {
     name: string;
   };
@@ -164,9 +167,20 @@ export default function FavoritesManager() {
               >
                 <a
                   href={`/products/${product.slug}`}
-                  className="flex h-48 items-center justify-center bg-[#eee9e1] transition hover:bg-[#e8dfd3]"
+                  className="relative flex h-48 items-center justify-center bg-[#eee9e1] transition hover:bg-[#e8dfd3]"
                 >
-                  <span className="text-7xl">{product.emoji}</span>
+                  {product.imageUrl ? (
+                    <Image
+                      src={product.imageUrl}
+                      alt={product.title}
+                      fill
+                      sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw"
+                      className="object-contain p-4"
+                      unoptimized
+                    />
+                  ) : (
+                    <span className="text-7xl">{product.emoji}</span>
+                  )}
                 </a>
 
                 <div className="p-5">

@@ -9,7 +9,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 
-type User = {
+export type User = {
   id: number;
   name: string;
   email: string;
@@ -19,7 +19,7 @@ type User = {
 type AuthContextType = {
   user: User | null;
   isLoading: boolean;
-  refreshUser: () => Promise<void>;
+  refreshUser: () => Promise<User | null>;
   logout: () => Promise<void>;
 };
 
@@ -31,26 +31,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  async function refreshUser() {
-    try {
-      const response = await fetch(
-        "http://localhost:4000/api/auth/me",
-        {
-          credentials: "include",
-        },
-      );
+  async function refreshUser(): Promise<User | null> {
+  try {
+    const response = await fetch(
+      "http://localhost:4000/api/auth/me",
+      {
+        credentials: "include",
+      },
+    );
 
-      if (!response.ok) {
-        setUser(null);
-        return;
-      }
-
-      const data = await response.json();
-      setUser(data.user);
-    } catch {
+    if (!response.ok) {
       setUser(null);
+      return null;
     }
+
+    const data = await response.json();
+    const currentUser: User = data.user;
+
+    setUser(currentUser);
+
+    return currentUser;
+  } catch {
+    setUser(null);
+    return null;
   }
+}
 
   async function logout() {
     try {

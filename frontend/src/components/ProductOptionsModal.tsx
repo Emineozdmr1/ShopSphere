@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import type { Product } from "@/data/products";
 
 type ProductOptionsModalProps = {
@@ -18,23 +19,19 @@ export default function ProductOptionsModal({
   const [selectedColor, setSelectedColor] = useState("");
   const [selectedSize, setSelectedSize] = useState("");
   const [selectedShoeSize, setSelectedShoeSize] = useState("");
-
   const [error, setError] = useState("");
 
   function handleSubmit() {
-    // Renk seçimi yalnızca ürünün renk seçenekleri varsa zorunlu
     if (product.colors && product.colors.length > 0 && !selectedColor) {
       setError("Lütfen bir renk seçiniz.");
       return;
     }
 
-    // Beden seçimi yalnızca ürünün beden seçenekleri varsa zorunlu
     if (product.sizes && product.sizes.length > 0 && !selectedSize) {
       setError("Lütfen bir beden seçiniz.");
       return;
     }
 
-    // Ayakkabı numarası yalnızca ayakkabı numarası seçenekleri varsa zorunlu
     if (
       product.shoeSizes &&
       product.shoeSizes.length > 0 &&
@@ -78,10 +75,21 @@ export default function ProductOptionsModal({
 
         <div className="grid md:grid-cols-2">
           {/* Ürün görsel alanı */}
-          <div className="flex min-h-[300px] items-center justify-center bg-[#eee9e1] p-10 md:min-h-[500px]">
-            <span className="text-8xl transition duration-500 hover:scale-110 md:text-9xl">
-              {product.emoji}
-            </span>
+          <div className="relative flex min-h-[300px] items-center justify-center overflow-hidden bg-[#eee9e1] p-6 md:min-h-[500px]">
+            {product.imageUrl ? (
+              <Image
+                src={product.imageUrl}
+                alt={product.title}
+                fill
+                sizes="(max-width: 768px) 100vw, 50vw"
+                className="object-contain p-6 transition duration-500 hover:scale-105"
+                unoptimized
+              />
+            ) : (
+              <span className="text-8xl transition duration-500 hover:scale-110 md:text-9xl">
+                {product.emoji}
+              </span>
+            )}
           </div>
 
           {/* Ürün detayları */}
@@ -201,9 +209,7 @@ export default function ProductOptionsModal({
             )}
 
             {error && (
-              <p className="mb-4 text-sm text-red-600">
-                {error}
-              </p>
+              <p className="mb-4 text-sm text-red-600">{error}</p>
             )}
 
             <button

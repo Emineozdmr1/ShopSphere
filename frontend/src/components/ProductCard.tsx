@@ -1,8 +1,8 @@
 
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 
 type ProductCardProps = {
   id: number;
@@ -11,79 +11,86 @@ type ProductCardProps = {
   category: string;
   price: number;
   emoji: string;
+  imageUrl?: string | null;
   isFavorite: boolean;
   onToggleFavorite: () => void;
   onAddToCart: () => void;
 };
 
 export default function ProductCard({
-  id,
   slug,
   title,
   category,
   price,
   emoji,
+  imageUrl,
   isFavorite,
   onToggleFavorite,
   onAddToCart,
 }: ProductCardProps) {
-  const [isHovered, setIsHovered] = useState(false);
-
   return (
-    <article className="min-w-0 group">
-      {/* ÜRÜN GÖRSELİ */}
-      <div className="relative flex h-64 w-full items-center justify-center overflow-hidden rounded-2xl bg-[#eee9e1] transition group-hover:bg-[#e8dfd3]">
-
+    <article className="group min-w-0">
+      <div className="relative overflow-hidden rounded-2xl bg-[#f0ede7]">
         <Link
           href={`/products/${slug}`}
-          className="flex h-full w-full items-center justify-center"
           aria-label={`${title} ürün detaylarını incele`}
+          className="relative flex aspect-[4/5] w-full items-center justify-center overflow-hidden"
         >
-          <span className="text-8xl transition duration-500 group-hover:scale-110">
-            {emoji}
-          </span>
+          {imageUrl ? (
+            <Image
+              src={imageUrl}
+              alt={title}
+              fill
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+              className="object-cover transition-transform duration-700 group-hover:scale-105"
+              unoptimized
+            />
+          ) : (
+            <span className="text-7xl transition-transform duration-500 group-hover:scale-110">
+              {emoji}
+            </span>
+          )}
         </Link>
 
-        {/* FAVORİ BUTONU */}
+        <span className="absolute left-3 top-3 rounded-full bg-white/90 px-3 py-1.5 text-[10px] font-medium uppercase tracking-wider text-[#555] backdrop-blur-sm">
+          {category}
+        </span>
+
         <button
           type="button"
           onClick={onToggleFavorite}
           aria-label={isFavorite ? "Favorilerden çıkar" : "Favorilere ekle"}
-          className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-sm transition hover:scale-110"
+          className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-xl shadow-sm backdrop-blur-sm transition hover:scale-110"
         >
-          <span className={isFavorite ? "text-red-500" : "text-gray-500"}>
+          <span className={isFavorite ? "text-red-500" : "text-gray-600"}>
             {isFavorite ? "♥" : "♡"}
           </span>
         </button>
       </div>
 
-      {/* ÜRÜN BİLGİLERİ */}
-      <p className="mt-5 text-sm text-gray-500">
-        {category}
-      </p>
+      <div className="px-1 pt-4">
+        <Link
+          href={`/products/${slug}`}
+          className="block truncate text-sm font-medium text-[#252525] transition hover:text-amber-700 sm:text-base"
+        >
+          {title}
+        </Link>
 
-      <Link
-        href={`/products/${slug}`}
-        className="mt-2 block font-medium transition hover:text-amber-600"
-      >
-        {title}
-      </Link>
+        <p className="mt-2 text-sm font-semibold text-[#252525]">
+          {price.toLocaleString("tr-TR", {
+            style: "currency",
+            currency: "TRY",
+          })}
+        </p>
 
-      <p className="mt-3 font-semibold">
-        {price.toLocaleString("tr-TR", {
-          style: "currency",
-          currency: "TRY",
-        })}
-      </p>
-
-      {/* SEPETE EKLE */}
-      <button
-        type="button"
-        onClick={onAddToCart}
-        className="mt-4 w-full rounded-full bg-[#252525] px-4 py-3 text-sm font-medium text-white transition hover:bg-amber-600"
-      >
-        Sepete Ekle
-      </button>
+        <button
+          type="button"
+          onClick={onAddToCart}
+          className="mt-4 w-full rounded-full border border-[#252525] bg-[#252525] px-3 py-3 text-xs font-medium text-white transition hover:border-amber-600 hover:bg-amber-600 sm:text-sm"
+        >
+          Sepete Ekle
+        </button>
+      </div>
     </article>
   );
 }

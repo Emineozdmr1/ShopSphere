@@ -15,6 +15,7 @@ type ApiProduct = {
   price: number | string;
   stock: number;
   emoji: string;
+  imageUrl?: string | null;
   colors: string[];
   sizes: string[];
   shoeSizes: number[];
@@ -39,7 +40,11 @@ export default async function ProductDetailPage({
 
     const products: ApiProduct[] = await response.json();
 
-    const apiProduct = products.find((item) => item.slug === slug);
+    const normalizedSlug = decodeURIComponent(slug).normalize("NFC");
+
+const apiProduct = products.find(
+  (item) => item.slug.normalize("NFC") === normalizedSlug
+);
 
     if (!apiProduct) {
       notFound();
@@ -53,6 +58,7 @@ export default async function ProductDetailPage({
       price: Number(apiProduct.price),
       stock: apiProduct.stock,
       emoji: apiProduct.emoji,
+      imageUrl: apiProduct.imageUrl,
       colors: apiProduct.colors,
       sizes: apiProduct.sizes,
       shoeSizes: apiProduct.shoeSizes,

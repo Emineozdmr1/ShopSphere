@@ -2,15 +2,22 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 
 const API_URL = "http://localhost:4000/api";
+
+type Subcategory = {
+  id: number;
+  name: string;
+  slug: string;
+  categoryId: number;
+};
 
 type Category = {
   id: number;
   name: string;
   slug: string;
+  subcategories: Subcategory[];
 };
 
 type Product = {
@@ -28,6 +35,8 @@ type Product = {
   isActive: boolean;
   categoryId: number;
   category: Category;
+  subcategoryId: number | null;
+subcategory: Subcategory | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -42,8 +51,9 @@ type ProductForm = {
   colors: string;
   sizes: string;
   shoeSizes: string;
-  categoryId: string;
-  isActive: boolean;
+ categoryId: string;
+ subcategoryId: string;
+ isActive: boolean;
 };
 
 const emptyForm: ProductForm = {
@@ -57,6 +67,7 @@ const emptyForm: ProductForm = {
   sizes: "",
   shoeSizes: "",
   categoryId: "",
+  subcategoryId: "",
   isActive: true,
 };
 
@@ -93,15 +104,26 @@ export default function AdminProductsPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [sortBy, setSortBy] = useState("newest");
   const [page, setPage] = useState(1);
+  const [subcategoryFilter, setSubcategoryFilter] = useState("ALL");
   const pageSize = 8;
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [form, setForm] = useState<ProductForm>(emptyForm);
+  const selectedCategory = categories.find(
+  (category) => String(category.id) === form.categoryId
+);
+
+const availableSubcategories = selectedCategory?.subcategories ?? [];
+const filterSubcategories =
+  categoryFilter === "ALL"
+    ? categories.flatMap((category) => category.subcategories)
+    : categories.find(
+        (category) => String(category.id) === categoryFilter
+      )?.subcategories ?? [];
   const [formError, setFormError] = useState("");
 
   const [imageError, setImageError] = useState(false);
-  const [showMobileMenu, setShowMobileMenu] = useState(false);
 
   const fetchData = useCallback(async () => {
     try {
@@ -168,11 +190,13 @@ export default function AdminProductsPage() {
     };
   }, [products]);
 
+  
   const filteredProducts = useMemo(() => {
     let result = [...products];
 
     const query = search.trim().toLocaleLowerCase("tr-TR");
 
+    // Ürün adı, slug, ID, ana kategori ve alt kategoriye göre arama
     if (query) {
       result = result.filter(
         (product) =>
@@ -181,16 +205,28 @@ export default function AdminProductsPage() {
           String(product.id).includes(query) ||
           product.category?.name
             .toLocaleLowerCase("tr-TR")
+            .includes(query) ||
+          product.subcategory?.name
+            .toLocaleLowerCase("tr-TR")
             .includes(query)
       );
     }
 
+    // Ana kategori filtresi
     if (categoryFilter !== "ALL") {
       result = result.filter(
         (product) => String(product.categoryId) === categoryFilter
       );
     }
 
+    // Alt kategori filtresi
+    if (subcategoryFilter !== "ALL") {
+      result = result.filter(
+        (product) => String(product.subcategoryId) === subcategoryFilter
+      );
+    }
+
+    // Ürün durumu filtresi
     if (statusFilter === "ACTIVE") {
       result = result.filter((product) => product.isActive);
     } else if (statusFilter === "INACTIVE") {
@@ -205,6 +241,7 @@ export default function AdminProductsPage() {
       );
     }
 
+    // Sıralama
     switch (sortBy) {
       case "oldest":
         result.sort(
@@ -213,20 +250,25 @@ export default function AdminProductsPage() {
             new Date(b.createdAt).getTime()
         );
         break;
+
       case "price-low":
         result.sort((a, b) => Number(a.price) - Number(b.price));
         break;
+
       case "price-high":
         result.sort((a, b) => Number(b.price) - Number(a.price));
         break;
+
       case "stock-low":
         result.sort((a, b) => a.stock - b.stock);
         break;
+
       case "name":
         result.sort((a, b) =>
           a.title.localeCompare(b.title, "tr")
         );
         break;
+
       default:
         result.sort(
           (a, b) =>
@@ -236,7 +278,14 @@ export default function AdminProductsPage() {
     }
 
     return result;
-  }, [products, search, categoryFilter, statusFilter, sortBy]);
+  }, [
+    products,
+    search,
+    categoryFilter,
+    subcategoryFilter,
+    statusFilter,
+    sortBy,
+  ]);
 
   const totalPages = Math.max(
     1,
@@ -248,9 +297,11 @@ export default function AdminProductsPage() {
     page * pageSize
   );
 
+  // Filtre değiştiğinde ilk sayfaya dön
   useEffect(() => {
     setPage(1);
-  }, [search, categoryFilter, statusFilter, sortBy]);
+  }, [search, categoryFilter, subcategoryFilter, statusFilter, sortBy]);
+
 
   function openCreateModal() {
     setEditingProduct(null);
@@ -274,7 +325,10 @@ export default function AdminProductsPage() {
       sizes: product.sizes.join(", "),
       shoeSizes: product.shoeSizes.join(", "),
       categoryId: String(product.categoryId),
-      isActive: product.isActive,
+subcategoryId: product.subcategoryId
+  ? String(product.subcategoryId)
+  : "",
+isActive: product.isActive,
     });
 
     setFormError("");
@@ -372,6 +426,9 @@ export default function AdminProductsPage() {
       price,
       stock,
       categoryId,
+      subcategoryId: form.subcategoryId
+  ? Number(form.subcategoryId)
+  : null,
       imageUrl: form.imageUrl.trim() || null,
       emoji: form.emoji.trim() || "🛍️",
       colors: parseStringList(form.colors),
@@ -468,11 +525,6 @@ export default function AdminProductsPage() {
     }
   }
 
-  function showSuccess(message: string) {
-    setSuccess(message);
-    setError("");
-  }
-
   if (authLoading || loading) {
     return (
       <main className="min-h-screen bg-[#f7f7f5] flex items-center justify-center">
@@ -492,100 +544,9 @@ export default function AdminProductsPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f7f7f5] text-[#252525]">
-      <div className="flex min-h-screen">
-
-        {/* SIDEBAR */}
-        <aside className="w-[250px] shrink-0 bg-[#202020] text-white hidden lg:flex flex-col px-5 py-7">
-          <Link href="/" className="flex items-center gap-3 px-3 mb-12">
-            <div className="w-10 h-10 bg-amber-500 rounded-xl flex items-center justify-center text-xl">
-              🛍️
-            </div>
-            <span className="text-xl font-bold tracking-tight">
-              Shop<span className="text-amber-500">Sphere</span>
-            </span>
-          </Link>
-
-          <p className="text-[10px] text-gray-500 uppercase tracking-[2px] px-4 mb-4">
-            Yönetim Menüsü
-          </p>
-
-          <nav className="space-y-2">
-            <AdminNav href="/admin" icon="▦" label="Dashboard" />
-            <AdminNav href="/admin/products" icon="◇" label="Ürün Yönetimi" active />
-            <AdminNav href="/admin/orders" icon="🛒" label="Sipariş Yönetimi" />
-            <AdminNav href="/admin/users" icon="♙" label="Kullanıcı Yönetimi" />
-          </nav>
-
-          <div className="mt-auto">
-            <div className="border border-white/10 rounded-2xl p-5 bg-gradient-to-br from-white/5 to-transparent">
-              <div className="text-amber-500 text-2xl mb-3">♛</div>
-              <h3 className="font-semibold mb-2">ShopSphere Pro</h3>
-              <p className="text-xs text-gray-400 leading-5 mb-4">
-                Mağazanızı daha ileriye taşıyın.
-              </p>
-              <Link
-                href="/"
-                className="block text-center bg-amber-500 text-black text-xs font-semibold py-3 rounded-lg hover:bg-amber-400 transition-all duration-200 hover:-translate-y-0.5"
-              >
-                Mağazayı Görüntüle →
-              </Link>
-            </div>
-
-            <div className="border-t border-white/10 mt-6 pt-6">
-              <Link
-                href="/"
-                className="flex items-center gap-3 px-3 text-sm text-gray-400 hover:text-white transition"
-              >
-                ← Mağazaya Dön
-              </Link>
-            </div>
-          </div>
-        </aside>
-
-        {/* MAIN */}
-        <section className="flex-1 min-w-0">
-
-          {/* TOPBAR */}
-          <header className="h-[76px] bg-white border-b border-gray-100 flex items-center justify-between px-5 md:px-10 sticky top-0 z-30">
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => setShowMobileMenu(!showMobileMenu)}
-                className="lg:hidden w-10 h-10 rounded-xl hover:bg-gray-100 transition"
-                aria-label="Menüyü aç"
-              >
-                ☰
-              </button>
-
-              <p className="text-sm text-gray-400">
-                ShopSphere / Admin /
-                <span className="text-[#252525] font-medium"> Ürünler</span>
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center font-semibold">
-                {(user?.name || "A").charAt(0).toUpperCase()}
-              </div>
-              <div className="hidden sm:block">
-                <p className="text-sm font-semibold">{user?.name || "Admin"}</p>
-                <p className="text-xs text-gray-400">Yönetici</p>
-              </div>
-            </div>
-          </header>
-
-          {/* MOBILE NAV */}
-          {showMobileMenu && (
-            <div className="lg:hidden bg-[#202020] text-white p-4 space-y-2 animate-in fade-in slide-in-from-top-2 duration-200">
-              <MobileNav href="/admin" label="Dashboard" />
-              <MobileNav href="/admin/products" label="Ürün Yönetimi" />
-              <MobileNav href="/admin/orders" label="Sipariş Yönetimi" />
-              <MobileNav href="/admin/users" label="Kullanıcı Yönetimi" />
-            </div>
-          )}
-
-          <div className="p-5 md:p-10 max-w-[1600px] mx-auto">
-
+     <main className="min-h-screen bg-[#f7f7f5] text-[#252525]">
+    <section className="w-full min-w-0">
+      <div className="p-5 md:p-10 max-w-[1600px] mx-auto">
             {/* PAGE TITLE */}
             <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-5 mb-9">
               <div>
@@ -661,7 +622,7 @@ export default function AdminProductsPage() {
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
                     <div className="relative sm:col-span-2 xl:col-span-1">
                       <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">
                         ⌕
@@ -674,18 +635,34 @@ export default function AdminProductsPage() {
                       />
                     </div>
 
-                    <select
-                      value={categoryFilter}
-                      onChange={(e) => setCategoryFilter(e.target.value)}
-                      className="bg-[#f7f7f5] border border-gray-100 rounded-xl px-3 py-3 text-sm outline-none focus:border-amber-300"
-                    >
-                      <option value="ALL">Tüm Kategoriler</option>
-                      {categories.map((category) => (
-                        <option key={category.id} value={category.id}>
-                          {category.name}
-                        </option>
-                      ))}
-                    </select>
+                    
+<select
+  value={categoryFilter}
+  onChange={(e) => {
+    setCategoryFilter(e.target.value);
+    setSubcategoryFilter("ALL");
+  }}
+  className="bg-[#f7f7f5] border border-gray-100 rounded-xl px-3 py-3 text-sm outline-none focus:border-amber-300"
+>
+  <option value="ALL">Tüm Kategoriler</option>
+  {categories.map((category) => (
+    <option key={category.id} value={category.id}>
+      {category.name}
+    </option>
+  ))}
+</select>
+<select
+  value={subcategoryFilter}
+  onChange={(e) => setSubcategoryFilter(e.target.value)}
+  className="bg-[#f7f7f5] border border-gray-100 rounded-xl px-3 py-3 text-sm outline-none focus:border-amber-300"
+>
+  <option value="ALL">Tüm Alt Kategoriler</option>
+  {filterSubcategories.map((subcategory) => (
+    <option key={subcategory.id} value={subcategory.id}>
+      {subcategory.name}
+    </option>
+  ))}
+</select>
 
                     <select
                       value={statusFilter}
@@ -746,6 +723,7 @@ export default function AdminProductsPage() {
                       <tr>
                         <th className="px-6 py-4 font-semibold">Ürün</th>
                         <th className="px-6 py-4 font-semibold">Kategori</th>
+                        <th className="px-6 py-4 text-left">Alt Kategori</th>
                         <th className="px-6 py-4 font-semibold">Fiyat</th>
                         <th className="px-6 py-4 font-semibold">Stok</th>
                         <th className="px-6 py-4 font-semibold">Durum</th>
@@ -754,114 +732,129 @@ export default function AdminProductsPage() {
                       </tr>
                     </thead>
 
-                    <tbody className="divide-y divide-gray-50">
-                      {paginatedProducts.map((product) => (
-                        <tr
-                          key={product.id}
-                          className="group hover:bg-[#faf9f6]/80 transition-colors duration-200"
-                        >
-                          <td className="px-6 py-5">
-                            <div className="flex items-center gap-4">
-                              <div className="w-14 h-14 shrink-0 rounded-xl bg-[#f7f5f0] border border-gray-100 overflow-hidden flex items-center justify-center">
-                                {product.imageUrl ? (
-                                  <img
-                                    src={product.imageUrl}
-                                    alt={product.title}
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : (
-                                  <span className="text-2xl">{product.emoji}</span>
-                                )}
-                              </div>
-                              <div className="min-w-0">
-                                <p className="font-semibold text-sm truncate max-w-[220px]">
-                                  {product.title}
-                                </p>
-                                <p className="text-xs text-gray-400 mt-1">
-                                  Ürün #{product.id}
-                                </p>
-                              </div>
-                            </div>
-                          </td>
+                    
+<tbody className="divide-y divide-gray-50">
+  {paginatedProducts.map((product) => (
+    <tr
+      key={product.id}
+      className="group hover:bg-[#faf9f6]/80 transition-colors duration-200"
+    >
+      <td className="px-6 py-5">
+        <div className="flex items-center gap-4">
+          <div className="w-14 h-14 shrink-0 rounded-xl bg-[#f7f5f0] border border-gray-100 overflow-hidden flex items-center justify-center">
+            {product.imageUrl ? (
+              <img
+                src={product.imageUrl}
+                alt={product.title}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <span className="text-2xl">{product.emoji}</span>
+            )}
+          </div>
+          <div className="min-w-0">
+            <p className="font-semibold text-sm truncate max-w-[220px]">
+              {product.title}
+            </p>
+            <p className="text-xs text-gray-400 mt-1">
+              Ürün #{product.id}
+            </p>
+          </div>
+        </div>
+      </td>
 
-                          <td className="px-6 py-5">
-                            <span className="inline-flex px-3 py-1.5 rounded-lg bg-gray-50 text-gray-600 text-xs">
-                              {product.category?.name || "Kategorisiz"}
-                            </span>
-                          </td>
+      {/* Ana Kategori */}
+      <td className="px-6 py-5">
+        <span className="inline-flex px-3 py-1.5 rounded-lg bg-gray-50 text-gray-600 text-xs">
+          {product.category?.name || "Kategorisiz"}
+        </span>
+      </td>
 
-                          <td className="px-6 py-5 text-sm font-semibold whitespace-nowrap">
-                            {formatPrice(product.price)}
-                          </td>
+      {/* Alt Kategori */}
+      <td className="px-6 py-5">
+        <span className="inline-flex px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 text-xs whitespace-nowrap">
+          {product.subcategory?.name || "Alt kategorisiz"}
+        </span>
+      </td>
 
-                          <td className="px-6 py-5">
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-semibold">
-                                {product.stock}
-                              </span>
-                              {product.stock === 0 ? (
-                                <span className="text-[10px] px-2 py-1 rounded-full bg-red-50 text-red-600">
-                                  Tükendi
-                                </span>
-                              ) : product.stock <= 5 ? (
-                                <span className="text-[10px] px-2 py-1 rounded-full bg-amber-50 text-amber-700">
-                                  Az
-                                </span>
-                              ) : (
-                                <span className="text-[10px] px-2 py-1 rounded-full bg-emerald-50 text-emerald-700">
-                                  Yeterli
-                                </span>
-                              )}
-                            </div>
-                          </td>
+      {/* Fiyat */}
+      <td className="px-6 py-5 text-sm font-semibold whitespace-nowrap">
+        {formatPrice(product.price)}
+      </td>
 
-                          <td className="px-6 py-5">
-                            <span
-                              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium ${
-                                product.isActive
-                                  ? "bg-emerald-50 text-emerald-700"
-                                  : "bg-gray-100 text-gray-500"
-                              }`}
-                            >
-                              <span
-                                className={`w-1.5 h-1.5 rounded-full ${
-                                  product.isActive ? "bg-emerald-500" : "bg-gray-400"
-                                }`}
-                              />
-                              {product.isActive ? "Aktif" : "Pasif"}
-                            </span>
-                          </td>
+      {/* Stok */}
+      <td className="px-6 py-5">
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-semibold">
+            {product.stock}
+          </span>
+          {product.stock === 0 ? (
+            <span className="text-[10px] px-2 py-1 rounded-full bg-red-50 text-red-600">
+              Tükendi
+            </span>
+          ) : product.stock <= 5 ? (
+            <span className="text-[10px] px-2 py-1 rounded-full bg-amber-50 text-amber-700">
+              Az
+            </span>
+          ) : (
+            <span className="text-[10px] px-2 py-1 rounded-full bg-emerald-50 text-emerald-700">
+              Yeterli
+            </span>
+          )}
+        </div>
+      </td>
 
-                          <td className="px-6 py-5 text-xs text-gray-500 whitespace-nowrap">
-                            {formatDate(product.createdAt)}
-                          </td>
+      {/* Durum */}
+      <td className="px-6 py-5">
+        <span
+          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium ${
+            product.isActive
+              ? "bg-emerald-50 text-emerald-700"
+              : "bg-gray-100 text-gray-500"
+          }`}
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              product.isActive ? "bg-emerald-500" : "bg-gray-400"
+            }`}
+          />
+          {product.isActive ? "Aktif" : "Pasif"}
+        </span>
+      </td>
 
-                          <td className="px-6 py-5">
-                            <div className="flex items-center justify-end gap-2">
-                              <button
-                                onClick={() => openEditModal(product)}
-                                title="Ürünü düzenle"
-                                className="w-9 h-9 rounded-lg border border-gray-200 text-gray-500 hover:bg-amber-50 hover:text-amber-700 hover:border-amber-200 transition-all duration-200 hover:-translate-y-0.5"
-                              >
-                                ✎
-                              </button>
-                              <button
-                                onClick={() => toggleProductStatus(product)}
-                                disabled={updatingId === product.id}
-                                title={product.isActive ? "Pasife al" : "Aktifleştir"}
-                                className="w-9 h-9 rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-100 hover:text-[#252525] transition-all duration-200 disabled:opacity-40"
-                              >
-                                {updatingId === product.id
-                                  ? "…"
-                                  : product.isActive
-                                    ? "◌"
-                                    : "✓"}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
+      {/* Oluşturulma Tarihi */}
+      <td className="px-6 py-5 text-xs text-gray-500 whitespace-nowrap">
+        {formatDate(product.createdAt)}
+      </td>
+
+      {/* İşlemler */}
+      <td className="px-6 py-5">
+        <div className="flex items-center justify-end gap-2">
+          <button
+            onClick={() => openEditModal(product)}
+            title="Ürünü düzenle"
+            className="w-9 h-9 rounded-lg border border-gray-200 text-gray-500 hover:bg-amber-50 hover:text-amber-700 hover:border-amber-200 transition-all duration-200 hover:-translate-y-0.5"
+          >
+            ✎
+          </button>
+          <button
+            onClick={() => toggleProductStatus(product)}
+            disabled={updatingId === product.id}
+            title={product.isActive ? "Pasife al" : "Aktifleştir"}
+            className="w-9 h-9 rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-100 hover:text-[#252525] transition-all duration-200 disabled:opacity-40"
+          >
+            {updatingId === product.id
+              ? "…"
+              : product.isActive
+                ? "◌"
+                : "✓"}
+          </button>
+        </div>
+      </td>
+    </tr>
+  ))}
+</tbody>
+
                   </table>
                 </div>
               )}
@@ -908,7 +901,6 @@ export default function AdminProductsPage() {
             </footer>
           </div>
         </section>
-      </div>
 
       {/* PRODUCT MODAL */}
       {modalOpen && (
@@ -1013,20 +1005,43 @@ export default function AdminProductsPage() {
                       </div>
 
                       <FormField label="Kategori *">
-                        <select
-                          required
-                          value={form.categoryId}
-                          onChange={(e) => updateForm("categoryId", e.target.value)}
-                          className="form-input"
-                        >
-                          <option value="">Kategori seçin</option>
-                          {categories.map((category) => (
-                            <option key={category.id} value={category.id}>
-                              {category.name}
-                            </option>
-                          ))}
-                        </select>
-                      </FormField>
+  <select
+    required
+    value={form.categoryId}
+    onChange={(e) => {
+      updateForm("categoryId", e.target.value);
+      updateForm("subcategoryId", "");
+    }}
+    className="form-input"
+  >
+    <option value="">Kategori seçin</option>
+    {categories.map((category) => (
+      <option key={category.id} value={category.id}>
+        {category.name}
+      </option>
+    ))}
+  </select>
+</FormField>
+
+<FormField label="Alt Kategori">
+  <select
+    value={form.subcategoryId}
+    onChange={(e) => updateForm("subcategoryId", e.target.value)}
+    disabled={!form.categoryId || availableSubcategories.length === 0}
+    className="form-input disabled:bg-gray-100 disabled:text-gray-400"
+  >
+    <option value="">Alt kategori seçin (isteğe bağlı)</option>
+    {availableSubcategories.map((subcategory) => (
+      <option key={subcategory.id} value={subcategory.id}>
+        {subcategory.name}
+      </option>
+    ))}
+  </select>
+
+  <p className="text-[11px] text-gray-400 mt-1">
+    Önce ana kategoriyi seçin. Alt kategoriler buna göre listelenir.
+  </p>
+</FormField>
                     </div>
                   </div>
 
@@ -1236,49 +1251,6 @@ export default function AdminProductsPage() {
   );
 }
 
-function AdminNav({
-  href,
-  icon,
-  label,
-  active = false,
-}: {
-  href: string;
-  icon: string;
-  label: string;
-  active?: boolean;
-}) {
-  return (
-    <Link
-      href={href}
-      className={`flex items-center gap-4 px-4 py-3.5 rounded-xl text-sm transition-all duration-200 ${
-        active
-          ? "bg-amber-600 text-white shadow-lg shadow-amber-900/20"
-          : "text-gray-400 hover:bg-white/5 hover:text-white hover:translate-x-1"
-      }`}
-    >
-      <span className="text-xl w-6 text-center">{icon}</span>
-      <span>{label}</span>
-      {!active && <span className="ml-auto text-gray-600">›</span>}
-    </Link>
-  );
-}
-
-function MobileNav({
-  href,
-  label,
-}: {
-  href: string;
-  label: string;
-}) {
-  return (
-    <Link
-      href={href}
-      className="block px-4 py-3 rounded-xl text-sm text-gray-300 hover:bg-white/10 hover:text-white transition"
-    >
-      {label}
-    </Link>
-  );
-}
 
 function StatCard({
   title,

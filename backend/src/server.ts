@@ -142,8 +142,9 @@ app.get("/api/products", async (_req, res) => {
         isActive: true,
       },
       include: {
-        category: true,
-      },
+  category: true,
+  subcategory: true,
+},
       orderBy: {
         createdAt: "desc",
       },
@@ -1304,10 +1305,33 @@ app.post("/api/orders", authenticateUser, async (req, res) => {
         });
       }
 
-      // Şimdilik kargo ücretsiz
-      const shippingCostInCents = 0;
-      const totalInCents =
-        subtotalInCents + shippingCostInCents;
+      // Mağazanın güncel kargo ayarlarını getir
+const storeSettings = await tx.storeSettings.upsert({
+  where: { id: 1 },
+  update: {},
+  create: { id: 1 },
+});
+
+// Kargo ücretini kuruş cinsinden hesapla
+const configuredShippingCost = Math.round(
+  Number(storeSettings.shippingCost) * 100,
+);
+
+const freeShippingThreshold = Math.round(
+  Number(storeSettings.freeShippingThreshold) * 100,
+);
+
+// Ücretsiz kargo koşulunu kontrol et
+const qualifiesForFreeShipping =
+  storeSettings.freeShippingEnabled &&
+  subtotalInCents >= freeShippingThreshold;
+
+const shippingCostInCents = qualifiesForFreeShipping
+  ? 0
+  : configuredShippingCost;
+
+const totalInCents =
+  subtotalInCents + shippingCostInCents;
 
       return tx.order.create({
         data: {
@@ -1364,7 +1388,152 @@ app.post("/api/orders", authenticateUser, async (req, res) => {
 
 /* -------------------- ADMIN API -------------------- */
 
-// Admin paneli erişim kontrolü
+/* -------------------- ADMIN SETTINGS API -------------------- */
+
+// Mağaza ayarlarını getir
+app.get(
+  "/api/admin/settings",
+  authenticateUser,
+  requireAdmin,
+  async (_req, res) => {
+    try {
+      const settings = await prisma.storeSettings.upsert({
+        where: { id: 1 },
+        update: {},
+        create: { id: 1 },
+      });
+
+      return res.status(200).json({
+        message: "Mağaza ayarları başarıyla getirildi.",
+        settings,
+      });
+    } catch (error) {
+      console.error("Mağaza ayarları getirme hatası:", error);
+
+      return res.status(500).json({
+        message: "Mağaza ayarları alınamadı.",
+      });
+    }
+  },
+);
+
+// Mağaza ayarlarını güncelle
+app.put(
+  "/api/admin/settings",
+  authenticateUser,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const {
+        storeName,
+        storeDescription,
+        contactEmail,
+        contactPhone,
+        shippingCost,
+        freeShippingEnabled,
+        freeShippingThreshold,
+      } = req.body;
+
+      if (
+        typeof storeName !== "string" ||
+        !storeName.trim() ||
+        storeName.trim().length > 100
+      ) {
+        return res.status(400).json({
+          message: "Mağaza adı boş bırakılamaz ve 100 karakteri aşamaz.",
+        });
+      }
+
+      if (
+        storeDescription !== null &&
+        storeDescription !== undefined &&
+        (typeof storeDescription !== "string" ||
+          storeDescription.length > 1000)
+      ) {
+        return res.status(400).json({
+          message: "Mağaza açıklaması geçersiz.",
+        });
+      }
+
+      if (
+        contactEmail !== null &&
+        contactEmail !== undefined &&
+        contactEmail !== "" &&
+        (typeof contactEmail !== "string" ||
+          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim()))
+      ) {
+        return res.status(400).json({
+          message: "Geçerli bir e-posta adresi girin.",
+        });
+      }
+
+      if (
+        contactPhone !== null &&
+        contactPhone !== undefined &&
+        typeof contactPhone !== "string"
+      ) {
+        return res.status(400).json({
+          message: "Telefon numarası geçersiz.",
+        });
+      }
+
+      const parsedShippingCost = Number(shippingCost);
+      const parsedFreeShippingThreshold = Number(freeShippingThreshold);
+
+      if (
+        !Number.isFinite(parsedShippingCost) ||
+        parsedShippingCost < 0 ||
+        !Number.isFinite(parsedFreeShippingThreshold) ||
+        parsedFreeShippingThreshold < 0
+      ) {
+        return res.status(400).json({
+          message: "Kargo ücretleri geçerli ve sıfırdan büyük veya eşit olmalıdır.",
+        });
+      }
+
+      if (typeof freeShippingEnabled !== "boolean") {
+        return res.status(400).json({
+          message: "Ücretsiz kargo ayarı geçersiz.",
+        });
+      }
+
+      const settings = await prisma.storeSettings.upsert({
+        where: { id: 1 },
+        create: {
+          id: 1,
+          storeName: storeName.trim(),
+          storeDescription: storeDescription?.trim() || null,
+          contactEmail: contactEmail?.trim() || null,
+          contactPhone: contactPhone?.trim() || null,
+          shippingCost: parsedShippingCost,
+          freeShippingEnabled,
+          freeShippingThreshold: parsedFreeShippingThreshold,
+        },
+        update: {
+          storeName: storeName.trim(),
+          storeDescription: storeDescription?.trim() || null,
+          contactEmail: contactEmail?.trim() || null,
+          contactPhone: contactPhone?.trim() || null,
+          shippingCost: parsedShippingCost,
+          freeShippingEnabled,
+          freeShippingThreshold: parsedFreeShippingThreshold,
+        },
+      });
+
+      return res.status(200).json({
+        message: "Mağaza ayarları başarıyla kaydedildi.",
+        settings,
+      });
+    } catch (error) {
+      console.error("Mağaza ayarları güncelleme hatası:", error);
+
+      return res.status(500).json({
+        message: "Mağaza ayarları kaydedilemedi.",
+      });
+    }
+  },
+);
+// Admin paneli dashboard verileri
 app.get(
   "/api/admin/dashboard",
   authenticateUser,
@@ -1376,25 +1545,148 @@ app.get(
         productCount,
         orderCount,
         pendingOrderCount,
+        deliveredOrderCount,
+        lowStockProductCount,
+        revenueResult,
+        recentOrders,
+        lastSevenDaysOrders,
       ] = await Promise.all([
         prisma.user.count(),
+
         prisma.product.count(),
+
         prisma.order.count(),
+
         prisma.order.count({
+          where: { status: "PENDING" },
+        }),
+
+        prisma.order.count({
+          where: { status: "DELIVERED" },
+        }),
+
+        prisma.product.count({
           where: {
-            status: "PENDING",
+            isActive: true,
+            stock: { lte: 5 },
+          },
+        }),
+
+        prisma.order.aggregate({
+          where: {
+            status: { not: "CANCELLED" },
+          },
+          _sum: {
+            total: true,
+          },
+        }),
+
+        prisma.order.findMany({
+          take: 5,
+          orderBy: {
+            createdAt: "desc",
+          },
+          include: {
+            user: {
+              select: {
+                name: true,
+                email: true,
+              },
+            },
+            items: {
+              select: {
+                quantity: true,
+              },
+            },
+          },
+        }),
+
+        prisma.order.findMany({
+          where: {
+            status: { not: "CANCELLED" },
+            createdAt: {
+              gte: (() => {
+                const date = new Date();
+                date.setDate(date.getDate() - 6);
+                date.setHours(0, 0, 0, 0);
+                return date;
+              })(),
+            },
+          },
+          select: {
+            total: true,
+            createdAt: true,
           },
         }),
       ]);
 
+      // Son 7 günlük satış grafiği
+      const salesChart = Array.from({ length: 7 }, (_, index) => {
+        const date = new Date();
+        date.setDate(date.getDate() - (6 - index));
+        date.setHours(0, 0, 0, 0);
+
+        const key = [
+          date.getFullYear(),
+          String(date.getMonth() + 1).padStart(2, "0"),
+          String(date.getDate()).padStart(2, "0"),
+        ].join("-");
+
+        const dayOrders = lastSevenDaysOrders.filter((order) => {
+          const orderDate = new Date(order.createdAt);
+
+          const orderKey = [
+            orderDate.getFullYear(),
+            String(orderDate.getMonth() + 1).padStart(2, "0"),
+            String(orderDate.getDate()).padStart(2, "0"),
+          ].join("-");
+
+          return orderKey === key;
+        });
+
+        return {
+          date: key,
+          label: date.toLocaleDateString("tr-TR", {
+            day: "2-digit",
+            month: "short",
+          }),
+          revenue: dayOrders.reduce(
+            (sum, order) => sum + Number(order.total),
+            0,
+          ),
+          orderCount: dayOrders.length,
+        };
+      });
+
       return res.status(200).json({
-        message: "Admin paneline hoş geldiniz.",
+        message: "Dashboard verileri başarıyla getirildi.",
+
         stats: {
           userCount,
           productCount,
           orderCount,
           pendingOrderCount,
+          deliveredOrderCount,
+          lowStockProductCount,
+          totalRevenue: Number(revenueResult._sum.total ?? 0),
         },
+
+        salesChart,
+
+        recentOrders: recentOrders.map((order) => ({
+          id: order.id,
+          orderNumber: order.orderNumber,
+          customerName: order.user.name,
+          customerEmail: order.user.email,
+          status: order.status,
+          total: Number(order.total),
+          itemCount: order.items.length,
+          totalQuantity: order.items.reduce(
+            (sum, item) => sum + item.quantity,
+            0,
+          ),
+          createdAt: order.createdAt,
+        })),
       });
     } catch (error) {
       console.error("Admin dashboard hatası:", error);
@@ -1405,6 +1697,7 @@ app.get(
     }
   },
 );
+
 
 /* -------------------- ADMIN ORDERS API -------------------- */
 
@@ -1510,8 +1803,9 @@ app.get(
     try {
       const products = await prisma.product.findMany({
         include: {
-          category: true,
-        },
+  category: true,
+  subcategory: true,
+},
         orderBy: {
           createdAt: "desc",
         },
@@ -1552,6 +1846,7 @@ app.post(
         shoeSizes,
         categoryId,
         isActive,
+        subcategoryId,
       } = req.body;
 
       if (
@@ -1597,6 +1892,20 @@ app.post(
           message: "Seçilen kategori bulunamadı.",
         });
       }
+      if (subcategoryId !== undefined && subcategoryId !== null) {
+  const subcategory = await prisma.subcategory.findFirst({
+    where: {
+      id: Number(subcategoryId),
+      categoryId: Number(categoryId),
+    },
+  });
+
+  if (!subcategory) {
+    return res.status(400).json({
+      message: "Seçilen alt kategori bu ana kategoriye ait değil.",
+    });
+  }
+}
 
       const slugBase = title
         .trim()
@@ -1631,10 +1940,15 @@ app.post(
           shoeSizes: shoeSizes ?? [],
           isActive: isActive ?? true,
           categoryId: Number(categoryId),
+          subcategoryId:
+  subcategoryId !== undefined && subcategoryId !== null
+    ? Number(subcategoryId)
+    : null,
         },
         include: {
-          category: true,
-        },
+  category: true,
+  subcategory: true,
+},
       });
 
       return res.status(201).json({
@@ -1679,6 +1993,7 @@ app.patch(
         sizes,
         shoeSizes,
         categoryId,
+        subcategoryId,
         isActive,
       } = req.body;
 
@@ -1794,6 +2109,25 @@ app.patch(
           });
         }
       }
+      const targetCategoryId =
+  categoryId !== undefined
+    ? Number(categoryId)
+    : existingProduct.categoryId;
+
+if (subcategoryId !== undefined && subcategoryId !== null) {
+  const subcategory = await prisma.subcategory.findFirst({
+    where: {
+      id: Number(subcategoryId),
+      categoryId: targetCategoryId,
+    },
+  });
+
+  if (!subcategory) {
+    return res.status(400).json({
+      message: "Seçilen alt kategori bu ana kategoriye ait değil.",
+    });
+  }
+}
 
       const product = await prisma.product.update({
         where: { id },
@@ -1814,11 +2148,16 @@ app.patch(
           ...(categoryId !== undefined && {
             categoryId: Number(categoryId),
           }),
+          ...(subcategoryId !== undefined && {
+  subcategoryId:
+    subcategoryId === null ? null : Number(subcategoryId),
+}),
           ...(isActive !== undefined && { isActive }),
         },
         include: {
-          category: true,
-        },
+  category: true,
+  subcategory: true,
+},
       });
 
       return res.status(200).json({
@@ -1844,6 +2183,13 @@ app.get(
   async (_req, res) => {
     try {
       const categories = await prisma.category.findMany({
+        include: {
+  subcategories: {
+    orderBy: {
+      name: "asc",
+    },
+  },
+},
         orderBy: {
           name: "asc",
         },
@@ -2009,6 +2355,190 @@ app.get(
 
       return res.status(500).json({
         message: "Kullanıcı detayları alınırken bir hata oluştu.",
+      });
+    }
+  },
+);
+
+/* -------------------- ADMIN REPORTS API -------------------- */
+
+// Admin satış ve ürün raporlarını görüntüleyebilir
+app.get(
+  "/api/admin/reports",
+  authenticateUser,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const requestedDays = Number(req.query.days ?? 30);
+      const allowedDays = [7, 30, 90];
+
+      if (!allowedDays.includes(requestedDays)) {
+        return res.status(400).json({
+          message: "Geçersiz rapor tarih aralığı.",
+        });
+      }
+
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - (requestedDays - 1));
+      startDate.setHours(0, 0, 0, 0);
+
+      const orders = await prisma.order.findMany({
+        where: {
+          createdAt: {
+            gte: startDate,
+          },
+        },
+        select: {
+          id: true,
+          orderNumber: true,
+          status: true,
+          total: true,
+          createdAt: true,
+          items: {
+            select: {
+              productTitle: true,
+              quantity: true,
+              lineTotal: true,
+            },
+          },
+        },
+        orderBy: {
+          createdAt: "asc",
+        },
+      });
+
+      const validOrders = orders.filter(
+        (order) => order.status !== "CANCELLED",
+      );
+
+      const totalRevenue = validOrders.reduce(
+        (sum, order) => sum + Number(order.total),
+        0,
+      );
+
+      const totalOrderCount = orders.length;
+      const validOrderCount = validOrders.length;
+
+      const totalQuantity = validOrders.reduce(
+        (sum, order) =>
+          sum +
+          order.items.reduce(
+            (itemSum, item) => itemSum + item.quantity,
+            0,
+          ),
+        0,
+      );
+
+      // Sipariş durumlarının dağılımı
+      const statusCounts = {
+        PENDING: 0,
+        PROCESSING: 0,
+        SHIPPED: 0,
+        DELIVERED: 0,
+        CANCELLED: 0,
+      };
+
+      orders.forEach((order) => {
+        statusCounts[order.status]++;
+      });
+
+      // Günlük satış verileri
+      const dailySales = Array.from(
+        { length: requestedDays },
+        (_, index) => {
+          const date = new Date(startDate);
+          date.setDate(date.getDate() + index);
+
+          const dateKey = [
+            date.getFullYear(),
+            String(date.getMonth() + 1).padStart(2, "0"),
+            String(date.getDate()).padStart(2, "0"),
+          ].join("-");
+
+          const dayOrders = validOrders.filter((order) => {
+            const orderDate = new Date(order.createdAt);
+
+            const orderKey = [
+              orderDate.getFullYear(),
+              String(orderDate.getMonth() + 1).padStart(2, "0"),
+              String(orderDate.getDate()).padStart(2, "0"),
+            ].join("-");
+
+            return orderKey === dateKey;
+          });
+
+          return {
+            date: dateKey,
+            label: date.toLocaleDateString("tr-TR", {
+              day: "2-digit",
+              month: "short",
+            }),
+            revenue: dayOrders.reduce(
+              (sum, order) => sum + Number(order.total),
+              0,
+            ),
+            orderCount: dayOrders.length,
+          };
+        },
+      );
+
+      // En çok satılan ürünler
+      const productSales = new Map<
+        string,
+        { productTitle: string; quantity: number; revenue: number }
+      >();
+
+      validOrders.forEach((order) => {
+        order.items.forEach((item) => {
+          const existing = productSales.get(item.productTitle);
+
+          if (existing) {
+            existing.quantity += item.quantity;
+            existing.revenue += Number(item.lineTotal);
+          } else {
+            productSales.set(item.productTitle, {
+              productTitle: item.productTitle,
+              quantity: item.quantity,
+              revenue: Number(item.lineTotal),
+            });
+          }
+        });
+      });
+
+      const topProducts = Array.from(productSales.values())
+        .sort((a, b) => b.quantity - a.quantity)
+        .slice(0, 5);
+
+      return res.status(200).json({
+        message: "Satış raporları başarıyla getirildi.",
+
+        period: {
+          days: requestedDays,
+          startDate,
+          endDate: new Date(),
+        },
+
+        summary: {
+          totalRevenue,
+          totalOrderCount,
+          validOrderCount,
+          cancelledOrderCount: statusCounts.CANCELLED,
+          averageOrderValue:
+            validOrderCount > 0
+              ? totalRevenue / validOrderCount
+              : 0,
+          totalQuantity,
+        },
+
+        statusCounts,
+        dailySales,
+        topProducts,
+      });
+    } catch (error) {
+      console.error("Admin raporları hatası:", error);
+
+      return res.status(500).json({
+        message: "Satış raporları alınırken bir hata oluştu.",
       });
     }
   },

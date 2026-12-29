@@ -2,6 +2,7 @@
 import { notFound } from "next/navigation";
 import ProductDetailClient from "./ProductDetailClient";
 import type { Product } from "@/data/products";
+import { API_BASE_URL } from "@/lib/api";
 
 type ProductDetailProps = {
   params: Promise<{ slug: string }>;
@@ -32,7 +33,7 @@ export default async function ProductDetailPage({
   const { slug } = await params;
 
   try {
-    const response = await fetch("http://localhost:4000/api/products", {
+    const response = await fetch(`${API_BASE_URL}/products`,{
       cache: "no-store",
     });
 

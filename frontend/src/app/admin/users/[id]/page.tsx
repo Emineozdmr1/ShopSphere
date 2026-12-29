@@ -5,8 +5,9 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { API_BASE_URL } from "@/lib/api";
 
-const API_URL = "http://localhost:4000/api";
+const API_URL = API_BASE_URL;
 
 type OrderItem = {
   id: number;

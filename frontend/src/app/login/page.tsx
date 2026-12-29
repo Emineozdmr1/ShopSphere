@@ -1,10 +1,10 @@
-
 "use client";
 
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { API_BASE_URL } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -27,20 +27,17 @@ export default function LoginPage() {
     try {
       setIsLoading(true);
 
-      const response = await fetch(
-        "http://localhost:4000/api/auth/login",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          credentials: "include",
-          body: JSON.stringify({
-            email,
-            password,
-          }),
+      const response = await fetch(`${API_BASE_URL}/auth/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
         },
-      );
+        credentials: "include",
+        body: JSON.stringify({
+          email,
+          password,
+        }),
+      });
 
       const data = await response.json();
 
@@ -49,27 +46,24 @@ export default function LoginPage() {
         return;
       }
 
-      // Giriş sonrası kullanıcı bilgisini AuthContext'e aktar
-     // Giriş sonrası güncel kullanıcı bilgisini al
-const currentUser = await refreshUser();
+      // Giriş sonrası güncel kullanıcı bilgisini al
+      const currentUser = await refreshUser();
 
-if (!currentUser) {
-  setError("Kullanıcı bilgileri alınamadı. Lütfen tekrar giriş yapın.");
-  return;
-}
+      if (!currentUser) {
+        setError("Kullanıcı bilgileri alınamadı. Lütfen tekrar giriş yapın.");
+        return;
+      }
 
-// Kullanıcının rolüne göre yönlendir
-if (currentUser.role === "ADMIN") {
-  router.replace("/admin");
-} else {
-  router.replace("/");
-}
+      // Kullanıcının rolüne göre yönlendir
+      if (currentUser.role === "ADMIN") {
+        router.replace("/admin");
+      } else {
+        router.replace("/");
+      }
 
-router.refresh();
+      router.refresh();
     } catch {
-      setError(
-        "Sunucuya bağlanılamadı. Backend'in çalıştığından emin olun.",
-      );
+      setError("Sunucuya bağlanılamadı. Backend'in çalıştığından emin olun.");
     } finally {
       setIsLoading(false);
     }
@@ -109,11 +103,7 @@ router.refresh();
             onClick={handleGoogleLogin}
             className="flex w-full items-center justify-center gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm font-medium text-[#252525] transition hover:bg-stone-50"
           >
-            <svg
-              viewBox="0 0 48 48"
-              className="h-5 w-5"
-              aria-hidden="true"
-            >
+            <svg viewBox="0 0 48 48" className="h-5 w-5" aria-hidden="true">
               <path
                 fill="#4285F4"
                 d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.7c3.9-3.6 6-8.8 6-14.9z"
@@ -131,15 +121,12 @@ router.refresh();
                 d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6.1 29.5 4 24 4 16.1 4 9.3 8.5 5.9 15.1l6.9 5.2c1.6-4.7 6-8.2 11.2-8.2z"
               />
             </svg>
-
             Google ile giriş yap
           </button>
 
           <div className="my-6 flex items-center gap-4">
             <div className="h-px flex-1 bg-stone-200" />
-            <span className="text-xs text-stone-400">
-              veya e-posta ile
-            </span>
+            <span className="text-xs text-stone-400">veya e-posta ile</span>
             <div className="h-px flex-1 bg-stone-200" />
           </div>
 

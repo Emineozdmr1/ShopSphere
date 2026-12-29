@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
+import { API_BASE_URL } from "@/lib/api";
 
 type FavoriteProduct = {
   id: number;
@@ -36,7 +37,7 @@ export default function FavoritesManager() {
       setError("");
 
       const response = await fetch(
-        "http://localhost:4000/api/favorites",
+        `${API_BASE_URL}/favorites`,
         {
           method: "GET",
           credentials: "include",
@@ -68,7 +69,7 @@ export default function FavoritesManager() {
       setMessage("");
 
       const response = await fetch(
-        `http://localhost:4000/api/favorites/${productId}`,
+        `${API_BASE_URL}/favorites/${productId}`,
         {
           method: "DELETE",
           credentials: "include",

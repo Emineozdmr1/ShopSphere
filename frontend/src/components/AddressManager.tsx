@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { API_BASE_URL } from "@/lib/api";
 
 type Address = {
   id: number;
@@ -63,7 +64,7 @@ export default function AddressManager() {
 
   async function loadAddresses() {
     try {
-      const response = await fetch("http://localhost:4000/api/addresses", {
+      const response = await fetch(`${API_BASE_URL}/addresses`, {
         credentials: "include",
       });
 
@@ -140,8 +141,8 @@ export default function AddressManager() {
 
       const response = await fetch(
         isEditing
-          ? `http://localhost:4000/api/addresses/${editingId}`
-          : "http://localhost:4000/api/addresses",
+          ? `${API_BASE_URL}/addresses/${editingId}`
+          : `${API_BASE_URL}/addresses`,
         {
           method: isEditing ? "PATCH" : "POST",
           credentials: "include",
@@ -184,7 +185,7 @@ export default function AddressManager() {
 
     try {
       const response = await fetch(
-        `http://localhost:4000/api/addresses/${deleteId}`,
+        `${API_BASE_URL}/addresses/${deleteId}`,
         {
           method: "DELETE",
           credentials: "include",
@@ -221,7 +222,7 @@ export default function AddressManager() {
 
     try {
       const response = await fetch(
-        `http://localhost:4000/api/addresses/${address.id}`,
+        `${API_BASE_URL}/addresses/${address.id}`,
         {
           method: "PATCH",
           credentials: "include",

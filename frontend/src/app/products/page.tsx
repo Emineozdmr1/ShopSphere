@@ -2,6 +2,7 @@
 import ProductList from "@/components/ProductList";
 import Header from "@/components/Header";
 import type { Product } from "@/data/products";
+import { API_BASE_URL } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -57,7 +58,7 @@ export default async function ProductsPage({
   let products: Product[] = [];
 
   try {
-    const response = await fetch("http://localhost:4000/api/products", {
+    const response = await fetch(`${API_BASE_URL}/products`, {
       cache: "no-store",
     });
 

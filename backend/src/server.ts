@@ -5,9 +5,31 @@ import cookieParser from "cookie-parser";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { prisma } from "./prisma";
+import { createHash, randomUUID } from "node:crypto";
+import rateLimit from "express-rate-limit";
 
 const app = express();
-const PORT = 4000;
+app.set("trust proxy", 1);
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    message: "Çok fazla giriş denemesi yaptınız. Lütfen 15 dakika sonra tekrar deneyin.",
+  },
+});
+
+const registerLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    message: "Çok fazla kayıt denemesi yaptınız. Lütfen 15 dakika sonra tekrar deneyin.",
+  },
+});
+const PORT = Number(process.env.PORT) || 4000;
 
 const AUTH_SECRET = process.env.AUTH_SECRET;
 
@@ -15,15 +37,37 @@ if (!AUTH_SECRET) {
   throw new Error("AUTH_SECRET backend .env dosyasında tanımlanmalıdır.");
 }
 
+const allowedOrigins = [
+  "http://localhost:3000",
+  process.env.FRONTEND_URL,
+].filter((origin): origin is string => Boolean(origin));
+
 app.use(
   cors({
-    origin: "http://localhost:3000",
+    origin: allowedOrigins,
     credentials: true,
   }),
 );
 
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
+app.use((req, res, next) => {
+  const safeMethods = ["GET", "HEAD", "OPTIONS"];
+
+  if (safeMethods.includes(req.method)) {
+    return next();
+  }
+
+  const origin = req.get("Origin");
+
+  if (!origin || !allowedOrigins.includes(origin)) {
+    return res.status(403).json({
+      message: "Bu isteğin kaynağına izin verilmiyor.",
+    });
+  }
+
+  next();
+});
 
 const COOKIE_NAME = "shopsphere-token";
 
@@ -107,10 +151,12 @@ function createToken(userId: number) {
 }
 
 function setAuthCookie(res: express.Response, token: string) {
+  const isProduction = process.env.NODE_ENV === "production";
+
   res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
+    secure: isProduction,
+    sameSite: isProduction ? "none" : "lax",
     maxAge: 7 * 24 * 60 * 60 * 1000,
     path: "/",
   });
@@ -151,7 +197,7 @@ app.get("/api/products", async (_req, res) => {
 });
 
 // Kullanıcı kaydı
-app.post("/api/auth/register", async (req, res) => {
+app.post("/api/auth/register", registerLimiter, async (req, res) => {
   try {
     const { name, email, password } = req.body;
 
@@ -224,7 +270,7 @@ app.post("/api/auth/register", async (req, res) => {
 });
 
 // Kullanıcı girişi
-app.post("/api/auth/login", async (req, res) => {
+app.post("/api/auth/login", loginLimiter, async (req, res) => {
   try {
     const { email, password } = req.body;
 
@@ -463,12 +509,14 @@ app.get("/api/auth/me", async (req, res) => {
 
 // Çıkış yap
 app.post("/api/auth/logout", (_req, res) => {
-  res.clearCookie(COOKIE_NAME, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-  });
+ const isProduction = process.env.NODE_ENV === "production";
+
+res.clearCookie(COOKIE_NAME, {
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: isProduction ? "none" : "lax",
+  path: "/",
+});
 
   res.status(200).json({
     message: "Başarıyla çıkış yapıldı.",
@@ -1039,7 +1087,6 @@ app.get(
 
 /* -------------------- ORDERS API -------------------- */
 
-
 // Kullanıcının sipariş geçmişini getir
 app.get("/api/orders", authenticateUser, async (req, res) => {
   try {
@@ -1099,168 +1146,218 @@ app.get("/api/orders", authenticateUser, async (req, res) => {
 /* -------------------- CUSTOMER ORDER CANCELLATION API -------------------- */
 
 // Müşteri kendi siparişini iptal edebilir
-app.patch(
-  "/api/orders/:id/cancel",
-  authenticateUser,
-  async (req, res) => {
-    try {
-      const orderId = Number(req.params.id);
+app.patch("/api/orders/:id/cancel", authenticateUser, async (req, res) => {
+  try {
+    const orderId = Number(req.params.id);
 
-      if (!Number.isInteger(orderId) || orderId <= 0) {
-        return res.status(400).json({
-          message: "Geçersiz sipariş numarası.",
-        });
-      }
-
-      const result = await prisma.$transaction(async (tx) => {
-        // Siparişin bu kullanıcıya ait olduğunu kontrol et
-        const order = await tx.order.findFirst({
-          where: {
-            id: orderId,
-            userId: req.userId!,
-          },
-          include: {
-            items: true,
-          },
-        });
-
-        if (!order) {
-          return {
-            error: "NOT_FOUND",
-          };
-        }
-
-        // Güncel sipariş iptal ayarlarını getir
-        const settings = await tx.orderSettings.upsert({
-          where: { id: 1 },
-          update: {},
-          create: { id: 1 },
-        });
-
-        if (!settings.allowCancellation) {
-          return {
-            error: "CANCELLATION_DISABLED",
-          };
-        }
-
-        // Yalnızca bekleyen siparişler iptal edilebilir
-        if (order.status !== "PENDING") {
-          return {
-            error: "INVALID_STATUS",
-          };
-        }
-
-        // İptal süresi kontrolü
-        const cancellationDeadline =
-          order.createdAt.getTime() +
-          settings.cancellationWindowHours * 60 * 60 * 1000;
-
-        if (Date.now() > cancellationDeadline) {
-          return {
-            error: "CANCELLATION_EXPIRED",
-          };
-        }
-
-        // Siparişi yalnızca bir kez iptal et
-        const cancellation = await tx.order.updateMany({
-          where: {
-            id: orderId,
-            userId: req.userId!,
-            status: "PENDING",
-            createdAt: {
-              gte: new Date(
-                Date.now() -
-                  settings.cancellationWindowHours * 60 * 60 * 1000,
-              ),
-            },
-          },
-          data: {
-            status: "CANCELLED",
-          },
-        });
-
-        if (cancellation.count !== 1) {
-          return {
-            error: "CANCELLATION_CONFLICT",
-          };
-        }
-
-        // İptal edilen siparişin ürün stoklarını geri yükle
-        for (const item of order.items) {
-          if (item.productId !== null) {
-            await tx.product.updateMany({
-              where: {
-                id: item.productId,
-              },
-              data: {
-                stock: {
-                  increment: item.quantity,
-                },
-              },
-            });
-          }
-        }
-
-        const updatedOrder = await tx.order.findUnique({
-          where: {
-            id: orderId,
-          },
-          include: {
-            items: true,
-          },
-        });
-
-        return {
-          order: updatedOrder,
-        };
-      });
-
-      if ("error" in result) {
-        switch (result.error) {
-          case "NOT_FOUND":
-            return res.status(404).json({
-              message: "Sipariş bulunamadı.",
-            });
-
-          case "CANCELLATION_DISABLED":
-            return res.status(403).json({
-              message: "Sipariş iptali şu anda mağaza tarafından kapatılmış.",
-            });
-
-          case "INVALID_STATUS":
-            return res.status(400).json({
-              message: "Bu sipariş artık iptal edilemez.",
-            });
-
-          case "CANCELLATION_EXPIRED":
-            return res.status(400).json({
-              message: "Sipariş iptal süresi dolmuş.",
-            });
-
-          case "CANCELLATION_CONFLICT":
-            return res.status(409).json({
-              message: "Sipariş durumu değişmiş. Lütfen tekrar kontrol edin.",
-            });
-        }
-      }
-
-      return res.status(200).json({
-        message: "Siparişiniz başarıyla iptal edildi. Ürün stokları güncellendi.",
-        order: result.order,
-      });
-    } catch (error) {
-      console.error("Müşteri sipariş iptal hatası:", error);
-
-      return res.status(500).json({
-        message: "Sipariş iptal edilirken bir hata oluştu.",
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      return res.status(400).json({
+        message: "Geçersiz sipariş numarası.",
       });
     }
+
+    const result = await prisma.$transaction(async (tx) => {
+      // Siparişin bu kullanıcıya ait olduğunu kontrol et
+      const order = await tx.order.findFirst({
+        where: {
+          id: orderId,
+          userId: req.userId!,
+        },
+        include: {
+          items: true,
+        },
+      });
+
+      if (!order) {
+        return {
+          error: "NOT_FOUND",
+        };
+      }
+
+      // Güncel sipariş iptal ayarlarını getir
+      const settings = await tx.orderSettings.upsert({
+        where: { id: 1 },
+        update: {},
+        create: { id: 1 },
+      });
+
+      if (!settings.allowCancellation) {
+        return {
+          error: "CANCELLATION_DISABLED",
+        };
+      }
+
+      // Yalnızca bekleyen siparişler iptal edilebilir
+      if (order.status !== "PENDING") {
+        return {
+          error: "INVALID_STATUS",
+        };
+      }
+
+      // İptal süresi kontrolü
+      const cancellationDeadline =
+        order.createdAt.getTime() +
+        settings.cancellationWindowHours * 60 * 60 * 1000;
+
+      if (Date.now() > cancellationDeadline) {
+        return {
+          error: "CANCELLATION_EXPIRED",
+        };
+      }
+
+      // Siparişi yalnızca bir kez iptal et
+      const cancellation = await tx.order.updateMany({
+        where: {
+          id: orderId,
+          userId: req.userId!,
+          status: "PENDING",
+          createdAt: {
+            gte: new Date(
+              Date.now() - settings.cancellationWindowHours * 60 * 60 * 1000,
+            ),
+          },
+        },
+        data: {
+          status: "CANCELLED",
+        },
+      });
+
+      if (cancellation.count !== 1) {
+        return {
+          error: "CANCELLATION_CONFLICT",
+        };
+      }
+
+      // İptal edilen siparişin ürün stoklarını geri yükle
+      for (const item of order.items) {
+        if (item.productId === null) {
+          continue;
+        }
+
+        const stockResult = await tx.product.updateMany({
+          where: {
+            id: item.productId,
+          },
+          data: {
+            stock: {
+              increment: item.quantity,
+            },
+          },
+        });
+
+        if (stockResult.count !== 1) {
+          throw new Error(
+            `Ürün stoğu güncellenemedi. Ürün ID: ${item.productId}`,
+          );
+        }
+      }
+
+      const updatedOrder = await tx.order.findUnique({
+        where: {
+          id: orderId,
+        },
+        include: {
+          items: true,
+        },
+      });
+
+      return {
+        order: updatedOrder,
+      };
+    });
+
+    if ("error" in result) {
+      switch (result.error) {
+        case "NOT_FOUND":
+          return res.status(404).json({
+            message: "Sipariş bulunamadı.",
+          });
+
+        case "CANCELLATION_DISABLED":
+          return res.status(403).json({
+            message: "Sipariş iptali şu anda mağaza tarafından kapatılmış.",
+          });
+
+        case "INVALID_STATUS":
+          return res.status(400).json({
+            message: "Bu sipariş artık iptal edilemez.",
+          });
+
+        case "CANCELLATION_EXPIRED":
+          return res.status(400).json({
+            message: "Sipariş iptal süresi dolmuş.",
+          });
+
+        case "CANCELLATION_CONFLICT":
+          return res.status(409).json({
+            message: "Sipariş durumu değişmiş. Lütfen tekrar kontrol edin.",
+          });
+      }
+    }
+
+    return res.status(200).json({
+      message: "Siparişiniz başarıyla iptal edildi. Ürün stokları güncellendi.",
+      order: result.order,
+    });
+  } catch (error) {
+    console.error("Müşteri sipariş iptal hatası:", error);
+
+    return res.status(500).json({
+      message: "Sipariş iptal edilirken bir hata oluştu.",
+    });
+  }
+});
+function isValidProductOption(
+  option: string,
+  product: {
+    colors: string[];
+    sizes: string[];
+    shoeSizes: number[];
   },
-);
+): boolean {
+  const hasColors = product.colors.length > 0;
+  const hasSizes = product.sizes.length > 0;
+  const hasShoeSizes = product.shoeSizes.length > 0;
 
+  // Hiçbir seçenek gerektirmeyen ürün
+  if (!hasColors && !hasSizes && !hasShoeSizes) {
+    return option === "Standart";
+  }
 
+  // Seçenek gerektiren ürünlerde Standart kabul edilmez
+  if (!option || option === "Standart") {
+    return false;
+  }
+
+  const selectedOptions = option.split(" / ");
+  const expectedOptions: string[][] = [];
+
+  // Modalın oluşturduğu sırayla kontrol et
+  if (hasColors) {
+    expectedOptions.push(product.colors);
+  }
+
+  if (hasSizes) {
+    expectedOptions.push(product.sizes);
+  }
+
+  if (hasShoeSizes) {
+    expectedOptions.push(product.shoeSizes.map(String));
+  }
+
+  if (selectedOptions.length !== expectedOptions.length) {
+    return false;
+  }
+
+  return selectedOptions.every((selected, index) =>
+    expectedOptions[index].includes(selected),
+  );
+}
 // Yeni sipariş oluştur
 app.post("/api/orders", authenticateUser, async (req, res) => {
+  let idempotencyKey: string | undefined;
+  let idempotencyHash: string | undefined;
+
   try {
     const { addressId, items } = req.body;
 
@@ -1309,10 +1406,69 @@ app.post("/api/orders", authenticateUser, async (req, res) => {
       });
     }
 
+    // Idempotency anahtarını kontrol et
+    idempotencyKey = req.get("Idempotency-Key");
+
+    if (
+      !idempotencyKey ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        idempotencyKey,
+      )
+    ) {
+      return res.status(400).json({
+        message: "Geçerli bir sipariş istek anahtarı gönderilmelidir.",
+      });
+    }
+
+    // Adres ve sepet içeriğinin özetini oluştur
+    const normalizedItems = items
+      .map((item: { productId: number; option: string; quantity: number }) => ({
+        productId: item.productId,
+        option: item.option,
+        quantity: item.quantity,
+      }))
+      .sort(
+        (a, b) =>
+          a.productId - b.productId ||
+          a.option.localeCompare(b.option) ||
+          a.quantity - b.quantity,
+      );
+
+    idempotencyHash = createHash("sha256")
+      .update(
+        JSON.stringify({
+          addressId,
+          items: normalizedItems,
+        }),
+      )
+      .digest("hex");
+
+    // Bu anahtarla daha önce sipariş oluşturulmuş mu?
+    const existingOrder = await prisma.order.findFirst({
+      where: {
+        idempotencyKey,
+        userId: req.userId!,
+      },
+      include: {
+        items: true,
+      },
+    });
+
+    if (existingOrder) {
+      if (existingOrder.idempotencyHash !== idempotencyHash) {
+        return res.status(409).json({
+          message: "Bu sipariş anahtarı farklı bir sepet için kullanılmış.",
+        });
+      }
+
+      return res.status(200).json({
+        message: "Bu sipariş daha önce oluşturulmuş.",
+        order: existingOrder,
+      });
+    }
+
     // Sipariş numarası
-    const orderNumber = `SS-${Date.now()}-${Math.floor(
-      Math.random() * 100000,
-    )}`;
+    const orderNumber = `SS-${randomUUID()}`;
 
     const order = await prisma.$transaction(async (tx) => {
       let subtotalInCents = 0;
@@ -1336,6 +1492,10 @@ app.post("/api/orders", authenticateUser, async (req, res) => {
 
         if (!product) {
           throw new Error(`PRODUCT_NOT_FOUND:${item.productId}`);
+        }
+        // Ürün seçeneklerini doğrula
+        if (!isValidProductOption(item.option, product)) {
+          throw new Error(`INVALID_PRODUCT_OPTION:${product.title}`);
         }
 
         // Stok kontrolü ve stok düşme işlemi
@@ -1407,6 +1567,8 @@ app.post("/api/orders", authenticateUser, async (req, res) => {
         data: {
           orderNumber,
           userId: req.userId!,
+          idempotencyKey,
+          idempotencyHash,
           subtotal: subtotalInCents / 100,
           shippingCost: shippingCostInCents / 100,
           total: totalInCents / 100,
@@ -1437,10 +1599,44 @@ app.post("/api/orders", authenticateUser, async (req, res) => {
       order,
     });
   } catch (error) {
+    const prismaError = error as { code?: string };
+
+    if (prismaError.code === "P2002" && idempotencyKey && idempotencyHash) {
+      const duplicateOrder = await prisma.order.findFirst({
+        where: {
+          idempotencyKey,
+          userId: req.userId!,
+        },
+        include: {
+          items: true,
+        },
+      });
+
+      if (duplicateOrder) {
+        if (duplicateOrder.idempotencyHash !== idempotencyHash) {
+          return res.status(409).json({
+            message: "Bu sipariş anahtarı farklı bir sepet için kullanılmış.",
+          });
+        }
+
+        return res.status(200).json({
+          message: "Bu sipariş daha önce oluşturulmuş.",
+          order: duplicateOrder,
+        });
+      }
+    }
+
     if (error instanceof Error) {
       if (error.message.startsWith("PRODUCT_NOT_FOUND:")) {
         return res.status(400).json({
           message: "Sepetinizde satışta olmayan bir ürün bulunuyor.",
+        });
+      }
+
+      if (error.message.startsWith("INVALID_PRODUCT_OPTION:")) {
+        return res.status(400).json({
+          message:
+            "Ürünlerden biri için geçersiz renk veya beden seçimi yapıldı.",
         });
       }
 
@@ -1458,7 +1654,6 @@ app.post("/api/orders", authenticateUser, async (req, res) => {
     });
   }
 });
-
 
 /* -------------------- ADMIN API -------------------- */
 
@@ -1773,8 +1968,7 @@ app.put(
       if (
         announcementText !== null &&
         announcementText !== undefined &&
-        (typeof announcementText !== "string" ||
-          announcementText.length > 300)
+        (typeof announcementText !== "string" || announcementText.length > 300)
       ) {
         return res.status(400).json({
           message: "Duyuru metni en fazla 300 karakter olabilir.",
@@ -1783,8 +1977,7 @@ app.put(
 
       if (
         announcementEnabled &&
-        (typeof announcementText !== "string" ||
-          !announcementText.trim())
+        (typeof announcementText !== "string" || !announcementText.trim())
       ) {
         return res.status(400).json({
           message: "Duyuru bandı açıkken bir duyuru metni girmelisiniz.",
@@ -1888,9 +2081,7 @@ app.put(
       } = req.body;
 
       const parsedPreparationTimeDays = Number(preparationTimeDays);
-      const parsedCancellationWindowHours = Number(
-        cancellationWindowHours,
-      );
+      const parsedCancellationWindowHours = Number(cancellationWindowHours);
 
       // Hazırlık süresi kontrolü
       if (
@@ -2155,6 +2346,13 @@ app.get(
 
 /* -------------------- ADMIN ORDER STATUS API -------------------- */
 
+type AdminOrderStatus =
+  | "PENDING"
+  | "PROCESSING"
+  | "SHIPPED"
+  | "DELIVERED"
+  | "CANCELLED";
+
 app.patch(
   "/api/admin/orders/:id/status",
   authenticateUser,
@@ -2164,7 +2362,7 @@ app.patch(
       const orderId = Number(req.params.id);
       const { status } = req.body;
 
-      const allowedStatuses = [
+      const allowedStatuses: AdminOrderStatus[] = [
         "PENDING",
         "PROCESSING",
         "SHIPPED",
@@ -2172,30 +2370,133 @@ app.patch(
         "CANCELLED",
       ];
 
+      const allowedTransitions: Record<AdminOrderStatus, AdminOrderStatus[]> = {
+        PENDING: ["PROCESSING", "CANCELLED"],
+        PROCESSING: ["SHIPPED", "CANCELLED"],
+        SHIPPED: ["DELIVERED"],
+        DELIVERED: [],
+        CANCELLED: [],
+      };
+
       if (!Number.isInteger(orderId) || orderId <= 0) {
         return res.status(400).json({
           message: "Geçersiz sipariş numarası.",
         });
       }
 
-      if (!allowedStatuses.includes(status)) {
+      if (
+        typeof status !== "string" ||
+        !allowedStatuses.includes(status as AdminOrderStatus)
+      ) {
         return res.status(400).json({
           message: "Geçersiz sipariş durumu.",
         });
       }
 
-      const order = await prisma.order.update({
-        where: {
-          id: orderId,
-        },
-        data: {
-          status,
-        },
+      const newStatus = status as AdminOrderStatus;
+
+      const result = await prisma.$transaction(async (tx) => {
+        const existingOrder = await tx.order.findUnique({
+          where: {
+            id: orderId,
+          },
+          include: {
+            items: true,
+          },
+        });
+
+        if (!existingOrder) {
+          return {
+            type: "NOT_FOUND" as const,
+          };
+        }
+
+        const currentStatus = existingOrder.status as AdminOrderStatus;
+
+        const permittedStatuses = allowedTransitions[currentStatus] ?? [];
+
+        if (!permittedStatuses.includes(newStatus)) {
+          return {
+            type: "INVALID_TRANSITION" as const,
+            currentStatus,
+          };
+        }
+
+        const updateResult = await tx.order.updateMany({
+          where: {
+            id: orderId,
+            status: currentStatus,
+          },
+          data: {
+            status: newStatus,
+          },
+        });
+
+        if (updateResult.count !== 1) {
+          return {
+            type: "CONFLICT" as const,
+          };
+        }
+
+        if (newStatus === "CANCELLED") {
+          for (const item of existingOrder.items) {
+            if (item.productId === null) {
+              continue;
+            }
+
+            const stockResult = await tx.product.updateMany({
+              where: {
+                id: item.productId,
+              },
+              data: {
+                stock: {
+                  increment: item.quantity,
+                },
+              },
+            });
+
+            if (stockResult.count !== 1) {
+              throw new Error(
+                `Ürün stoğu güncellenemedi. Ürün ID: ${item.productId}`,
+              );
+            }
+          }
+        }
+
+        const updatedOrder = await tx.order.findUnique({
+          where: {
+            id: orderId,
+          },
+        });
+
+        return {
+          type: "SUCCESS" as const,
+          order: updatedOrder,
+        };
       });
+
+      if (result.type === "NOT_FOUND") {
+        return res.status(404).json({
+          message: "Sipariş bulunamadı.",
+        });
+      }
+
+      if (result.type === "INVALID_TRANSITION") {
+        return res.status(400).json({
+          message: "Bu sipariş durumu değişikliğine izin verilmiyor.",
+        });
+      }
+
+      if (result.type === "CONFLICT") {
+        return res.status(409).json({
+          message:
+            "Sipariş başka bir işlem tarafından güncellendi. Lütfen yenileyin.",
+        });
+      }
 
       return res.status(200).json({
         message: "Sipariş durumu başarıyla güncellendi.",
-        order,
+        order: result.order,
       });
     } catch (error) {
       console.error("Admin sipariş güncelleme hatası:", error);
@@ -2493,10 +2794,10 @@ app.patch(
       }
 
       if (isFeatured !== undefined && typeof isFeatured !== "boolean") {
-  return res.status(400).json({
-    message: "Öne çıkarma durumu geçersiz.",
-  });
-}
+        return res.status(400).json({
+          message: "Öne çıkarma durumu geçersiz.",
+        });
+      }
 
       if (categoryId !== undefined) {
         if (!Number.isInteger(Number(categoryId)) || Number(categoryId) <= 0) {
@@ -2765,7 +3066,6 @@ app.get(
 );
 
 /* -------------------- ADMIN REPORTS API -------------------- */
-
 // Admin satış ve ürün raporlarını görüntüleyebilir
 app.get(
   "/api/admin/reports",
@@ -2937,6 +3237,24 @@ app.get(
         message: "Satış raporları alınırken bir hata oluştu.",
       });
     }
+  },
+);
+app.use(
+  (
+    error: unknown,
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction,
+  ) => {
+    console.error("Beklenmeyen sunucu hatası:", error);
+
+    if (res.headersSent) {
+      return next(error);
+    }
+
+    return res.status(500).json({
+      message: "Beklenmeyen bir sunucu hatası oluştu.",
+    });
   },
 );
 

@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { API_BASE_URL } from "@/lib/api";
 
 type OrderStatus =
   | "PENDING"
@@ -60,7 +61,7 @@ export default function AdminOrdersPage() {
       setError("");
 
       const response = await fetch(
-        "http://localhost:4000/api/admin/orders",
+        `${API_BASE_URL}/admin/orders`,
         {
           credentials: "include",
         }
@@ -105,7 +106,7 @@ export default function AdminOrdersPage() {
       setError("");
 
       const response = await fetch(
-        `http://localhost:4000/api/admin/orders/${orderId}/status`,
+        `${API_BASE_URL}/admin/orders/${orderId}/status`,
         {
           method: "PATCH",
           credentials: "include",

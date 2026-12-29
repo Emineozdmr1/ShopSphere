@@ -2,6 +2,7 @@
 import Image from "next/image";
 import Header from "@/components/Header";
 import type { Product } from "@/data/products";
+import { API_BASE_URL } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -50,7 +51,7 @@ const defaultAppearanceSettings: AppearanceSettings = {
 
 async function getProducts(): Promise<Product[]> {
   try {
-    const response = await fetch("http://localhost:4000/api/products", {
+    const response = await fetch(`${API_BASE_URL}/products`,{
       cache: "no-store",
     });
 
@@ -88,7 +89,7 @@ async function getProducts(): Promise<Product[]> {
 async function getAppearanceSettings(): Promise<AppearanceSettings> {
   try {
     const response = await fetch(
-      "http://localhost:4000/api/appearance-settings",
+      `${API_BASE_URL}/appearance-settings`,
       {
         cache: "no-store",
       },

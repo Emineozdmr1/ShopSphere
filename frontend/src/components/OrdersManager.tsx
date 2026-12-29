@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { API_BASE_URL } from "@/lib/api";
 
 type OrderStatus =
   | "PENDING"
@@ -99,7 +100,7 @@ export default function OrdersManager() {
       setIsLoading(true);
       setError("");
 
-      const response = await fetch("http://localhost:4000/api/orders", {
+      const response = await fetch(`${API_BASE_URL}/orders`, {
         method: "GET",
         credentials: "include",
         cache: "no-store",
@@ -152,7 +153,7 @@ export default function OrdersManager() {
       setSuccess("");
 
       const response = await fetch(
-        `http://localhost:4000/api/orders/${order.id}/cancel`,
+        `${API_BASE_URL}/orders/${order.id}/cancel`,
         {
           method: "PATCH",
           credentials: "include",

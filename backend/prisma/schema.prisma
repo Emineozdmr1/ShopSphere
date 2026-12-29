@@ -155,10 +155,12 @@ model Favorite {
 }
 
 model Order {
-  id          Int         @id @default(autoincrement())
-  orderNumber String      @unique
-  userId      Int
-  status      OrderStatus @default(PENDING)
+  id              Int         @id @default(autoincrement())
+  orderNumber     String      @unique
+  idempotencyKey  String?     @unique
+  idempotencyHash String?
+  userId          Int
+  status          OrderStatus @default(PENDING)
 
   subtotal            Decimal @db.Decimal(10, 2)
   shippingCost        Decimal @db.Decimal(10, 2)

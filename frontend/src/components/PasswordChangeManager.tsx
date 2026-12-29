@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { API_BASE_URL } from "@/lib/api";
 
 type PasswordFieldProps = {
   label: string;
@@ -91,7 +92,7 @@ export default function PasswordChangeManager() {
     try {
       setIsSaving(true);
 
-      const response = await fetch("http://localhost:4000/api/auth/password", {
+      const response = await fetch(`${API_BASE_URL}/auth/password`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",

@@ -9,6 +9,7 @@ import { useCart } from "@/components/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import type { Product } from "@/data/products";
 import Toast from "@/components/Toast";
+import { API_BASE_URL } from "@/lib/api";
 
 type ProductListProps = {
   products: Product[];
@@ -210,7 +211,7 @@ export default function ProductList({
     async function fetchFavorites() {
       try {
         const response = await fetch(
-          "http://localhost:4000/api/favorites",
+          `${API_BASE_URL}/favorites`,
           {
             method: "GET",
             credentials: "include",
@@ -249,7 +250,7 @@ export default function ProductList({
 
     try {
       const response = await fetch(
-        `http://localhost:4000/api/favorites/${productId}`,
+        `${API_BASE_URL}/favorites/${productId}`,
         {
           method: isFavorite ? "DELETE" : "POST",
           credentials: "include",

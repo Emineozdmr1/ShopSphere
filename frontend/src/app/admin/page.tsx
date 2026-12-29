@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { API_BASE_URL } from "@/lib/api";
 import {
   Area,
   AreaChart,
@@ -48,7 +49,7 @@ type DashboardData = {
   recentOrders: RecentOrder[];
 };
 
-const API_URL = "http://localhost:4000/api";
+const API_URL = API_BASE_URL;
 
 const currency = (value: number) =>
   new Intl.NumberFormat("tr-TR", {

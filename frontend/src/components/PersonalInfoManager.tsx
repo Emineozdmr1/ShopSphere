@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { API_BASE_URL } from "@/lib/api";
 
 type ProfileData = {
   id: number;
@@ -43,7 +44,7 @@ export default function PersonalInfoManager() {
     async function loadProfile() {
       try {
         const response = await fetch(
-          "http://localhost:4000/api/auth/profile",
+          `${API_BASE_URL}/auth/profile`,
           {
             credentials: "include",
           }
@@ -99,7 +100,7 @@ export default function PersonalInfoManager() {
 
     try {
       const response = await fetch(
-        "http://localhost:4000/api/auth/profile",
+        `${API_BASE_URL}/auth/profile`,
         {
           method: "PATCH",
           credentials: "include",

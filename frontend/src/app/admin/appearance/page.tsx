@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { API_BASE_URL } from "@/lib/api";
 
 type AppearanceSettings = {
   announcementEnabled: boolean;
@@ -34,7 +35,7 @@ export default function AppearanceSettingsPage() {
         setError("");
 
         const response = await fetch(
-          "http://localhost:4000/api/admin/appearance-settings",
+          `${API_BASE_URL}/admin/appearance-settings`,
           {
             credentials: "include",
             cache: "no-store",
@@ -89,7 +90,7 @@ export default function AppearanceSettingsPage() {
       setSuccess("");
 
       const response = await fetch(
-        "http://localhost:4000/api/admin/appearance-settings",
+        `${API_BASE_URL}/admin/appearance-settings`,
         {
           method: "PUT",
           credentials: "include",

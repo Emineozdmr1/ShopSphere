@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { API_BASE_URL } from "@/lib/api";
 
 type OrderSettings = {
   preparationTimeDays: number;
@@ -9,7 +10,7 @@ type OrderSettings = {
   cancellationWindowHours: number;
 };
 
-const API_URL = "http://localhost:4000/api";
+const API_URL = API_BASE_URL;
 
 const initialSettings: OrderSettings = {
   preparationTimeDays: 1,

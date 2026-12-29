@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { API_BASE_URL } from "@/lib/api";
 
 type StoreSettings = {
   storeName: string;
@@ -21,7 +22,7 @@ type StoreSettings = {
   estimatedDeliveryMaxDays: number;
 };
 
-const API_URL = "http://localhost:4000/api";
+const API_URL = API_BASE_URL;
 
 const initialSettings: StoreSettings = {
   storeName: "ShopSphere",

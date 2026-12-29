@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { API_BASE_URL } from "@/lib/api";
 
 type SizePreference = {
   topSize: string;
@@ -26,7 +27,7 @@ export default function SizePreferenceManager() {
     async function loadSizes() {
       try {
         const response = await fetch(
-          "http://localhost:4000/api/auth/sizes",
+          `${API_BASE_URL}/auth/sizes`,
           {
             credentials: "include",
           }
@@ -79,7 +80,7 @@ export default function SizePreferenceManager() {
 
     try {
       const response = await fetch(
-        "http://localhost:4000/api/auth/sizes",
+        `${API_BASE_URL}/auth/sizes`,
         {
           method: "PUT",
           headers: {

@@ -1,6 +1,6 @@
 
 "use client";
-
+import { API_BASE_URL } from "@/lib/api";
 import {
   createContext,
   useContext,
@@ -34,7 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function refreshUser(): Promise<User | null> {
   try {
     const response = await fetch(
-      "http://localhost:4000/api/auth/me",
+      `${API_BASE_URL}/auth/me`,
       {
         credentials: "include",
       },
@@ -60,7 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function logout() {
     try {
       await fetch(
-        "http://localhost:4000/api/auth/logout",
+        `${API_BASE_URL}/auth/logout`,
         {
           method: "POST",
           credentials: "include",

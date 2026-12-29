@@ -172,74 +172,117 @@ export default function CartPage() {
 
   const hasMissingProducts = cartItems.some((item) => !item.product);
 
-  async function handleCheckout() {
-    if (isOrdering || cart.length === 0) {
-      return;
-    }
 
-    setError("");
+async function handleCheckout() {
+  if (isOrdering || cart.length === 0) {
+    return;
+  }
 
-    if (hasMissingProducts) {
-      setError(
-        "Sepetinizde artık mevcut olmayan bir ürün bulunuyor. Lütfen sepetinizi kontrol edin."
-      );
-      return;
-    }
+  setError("");
 
-    if (!selectedAddressId) {
-      setError("Lütfen bir teslimat adresi seçiniz.");
-      return;
-    }
+  if (hasMissingProducts) {
+    setError(
+      "Sepetinizde artık mevcut olmayan bir ürün bulunuyor. Lütfen sepetinizi kontrol edin."
+    );
+    return;
+  }
 
-    setIsOrdering(true);
+  if (!selectedAddressId) {
+    setError("Lütfen bir teslimat adresi seçiniz.");
+    return;
+  }
 
-    try {
-      const response = await fetch(`${API_URL}/orders`, {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          addressId: Number(selectedAddressId),
-          items: cart.map((item) => ({
-            productId: item.productId,
-            option: item.option,
-            quantity: item.quantity,
-          })),
-        }),
-      });
+  setIsOrdering(true);
 
-      const data = await response.json();
+  try {
+    const requestBody = {
+      addressId: Number(selectedAddressId),
+      items: cart.map((item) => ({
+        productId: item.productId,
+        option: item.option,
+        quantity: item.quantity,
+      })),
+    };
 
-      if (!response.ok) {
-        if (response.status === 401) {
-          throw new Error(
-            "Sipariş vermek için hesabınıza giriş yapmalısınız."
-          );
+    // Aynı sepet ve adres için önceki anahtarı yeniden kullan
+    const storageKey = "shopsphere-pending-order";
+    const requestFingerprint = JSON.stringify(requestBody);
+
+    let idempotencyKey: string;
+
+    const savedRequest = sessionStorage.getItem(storageKey);
+
+    if (savedRequest) {
+      try {
+        const parsedRequest = JSON.parse(savedRequest);
+
+        if (
+          parsedRequest.fingerprint === requestFingerprint &&
+          typeof parsedRequest.key === "string"
+        ) {
+          idempotencyKey = parsedRequest.key;
+        } else {
+          idempotencyKey = crypto.randomUUID();
         }
+      } catch {
+        idempotencyKey = crypto.randomUUID();
+      }
+    } else {
+      idempotencyKey = crypto.randomUUID();
+    }
 
+    // Yeni anahtarı istekten önce sakla
+    sessionStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        key: idempotencyKey,
+        fingerprint: requestFingerprint,
+      })
+    );
+    const response = await fetch(`${API_URL}/orders`, {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(requestBody),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      if (response.status === 401) {
         throw new Error(
-          data.message || "Sipariş oluşturulamadı. Lütfen tekrar deneyiniz."
+          "Sipariş vermek için hesabınıza giriş yapmalısınız."
         );
       }
 
-      const createdOrder = data.order ?? data;
-
-      setOrderNumber(createdOrder.orderNumber ?? "");
-      setOrderSuccess(true);
-
-      clearCart();
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Sipariş oluşturulurken bir hata oluştu."
+      throw new Error(
+        data.message || "Sipariş oluşturulamadı. Lütfen tekrar deneyiniz."
       );
-    } finally {
-      setIsOrdering(false);
     }
+
+    const createdOrder = data.order ?? data;
+
+    setOrderNumber(createdOrder.orderNumber ?? "");
+    setOrderSuccess(true);
+
+    // Başarılı siparişten sonra bekleyen anahtarı temizle
+    sessionStorage.removeItem(storageKey);
+
+    clearCart();
+  } catch (err) {
+    setError(
+      err instanceof Error
+        ? err.message
+        : "Sipariş oluşturulurken bir hata oluştu."
+    );
+  } finally {
+    setIsOrdering(false);
   }
+}
+
 
   return (
     <main className="min-h-screen bg-[#faf9f6] px-4 py-12 md:px-8 md:py-20">

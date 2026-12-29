@@ -1,5 +1,5 @@
+
 import Image from "next/image";
-import ProductList from "@/components/ProductList";
 import Header from "@/components/Header";
 import type { Product } from "@/data/products";
 
@@ -12,6 +12,8 @@ type ApiProduct = {
   description: string;
   price: string | number;
   stock: number;
+  targetAudience: "WOMEN" | "MEN" | "UNISEX";
+  isFeatured: boolean;
   emoji: string;
   imageUrl?: string | null;
   colors: string[];
@@ -71,6 +73,8 @@ async function getProducts(): Promise<Product[]> {
       imageUrl: product.imageUrl ?? undefined,
       description: product.description,
       stock: product.stock,
+      targetAudience: product.targetAudience,
+      isFeatured: product.isFeatured,
       colors: product.colors ?? [],
       sizes: product.sizes ?? [],
       shoeSizes: product.shoeSizes ?? [],
@@ -110,6 +114,7 @@ const categories = [
   {
     name: "Moda",
     subtitle: "Tarzını yansıtan parçalar",
+    href: "/products?category=Moda",
     image:
       "https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=900&q=80",
     number: "01",
@@ -117,6 +122,7 @@ const categories = [
   {
     name: "Aksesuar",
     subtitle: "Detaylarda saklı şıklık",
+    href: "/products?category=Aksesuar",
     image:
       "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=900&q=80",
     number: "02",
@@ -124,6 +130,7 @@ const categories = [
   {
     name: "Yaşam",
     subtitle: "Evin için özel seçimler",
+    href: "/products?category=Yaşam",
     image:
       "https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?auto=format&fit=crop&w=900&q=80",
     number: "03",
@@ -131,6 +138,7 @@ const categories = [
   {
     name: "Teknoloji",
     subtitle: "Günlük hayatında yenilik",
+    href: "/products?category=Teknoloji",
     image:
       "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=900&q=80",
     number: "04",
@@ -145,13 +153,17 @@ export default async function Home() {
 
   const heroProduct = products.find((product) => product.imageUrl);
 
+// Yalnızca admin tarafından öne çıkarılan ürünleri göster.
+const featuredProducts = products
+  .filter((product) => product.isFeatured)
+  .slice(0, 4);
+
   const heroTitle = appearance.homeHeroTitle?.trim() || null;
 
   const heroDescription =
     appearance.homeHeroDescription?.trim() ||
     "Tarzını yansıtan, yaşamına değer katan özel seçimleri keşfet. Zamansız tasarımlar ve günlük hayatına eşlik edecek ürünler ShopSphere'te.";
 
-  // Bakım modu aktifse mağaza ana sayfası yerine bakım ekranı gösterilir.
   if (appearance.maintenanceMode) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#faf9f6] px-6 py-16 text-[#252525]">
@@ -192,21 +204,18 @@ export default async function Home() {
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#faf9f6] text-[#252525]">
-      {/* PREMIUM ANIMASYONLU DUYURU BARI */}
+      {/* DUYURU BANDI */}
       {appearance.announcementEnabled &&
         appearance.announcementText?.trim() && (
           <div className="relative overflow-hidden border-b border-amber-500/30 bg-[#252525] py-3 text-white">
-            {/* Hafif amber ışık efekti */}
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-amber-600/10 via-transparent to-amber-600/10" />
 
             <div className="relative mx-auto flex max-w-7xl items-center gap-4 px-4">
-              {/* Sabit fırsat rozeti */}
               <div className="z-10 flex shrink-0 items-center gap-2 rounded-full border border-amber-500/40 bg-[#252525] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-amber-300 shadow-lg sm:text-[11px]">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />
                 Özel Fırsat
               </div>
 
-              {/* Kayan duyuru metni */}
               <div className="min-w-0 flex-1 overflow-hidden">
                 <div className="announcement-marquee flex w-max items-center gap-12">
                   <span className="whitespace-nowrap text-xs font-medium tracking-wide text-white sm:text-sm">
@@ -259,7 +268,7 @@ export default async function Home() {
 
             <div className="mt-9 flex flex-wrap items-center gap-4">
               <a
-                href="#products"
+                href="/products"
                 className="inline-flex items-center gap-4 rounded-full bg-[#252525] px-7 py-4 text-sm font-medium text-white transition duration-300 hover:bg-amber-700"
               >
                 Koleksiyonu keşfet
@@ -274,12 +283,30 @@ export default async function Home() {
               </a>
             </div>
 
+            <div className="mt-5 flex flex-wrap gap-3">
+              <a
+                href="/products?audience=WOMEN"
+                className="rounded-full border border-[#e7e1d8] bg-white px-5 py-3 text-sm font-medium transition hover:border-amber-600 hover:text-amber-700"
+              >
+                Kadın koleksiyonu <span className="ml-2">↗</span>
+              </a>
+
+              <a
+                href="/products?audience=MEN"
+                className="rounded-full border border-[#e7e1d8] bg-white px-5 py-3 text-sm font-medium transition hover:border-amber-600 hover:text-amber-700"
+              >
+                Erkek koleksiyonu <span className="ml-2">↗</span>
+              </a>
+            </div>
+
             <div className="mt-12 flex items-center gap-8 border-t border-[#e7e1d8] pt-6">
               <div>
                 <p className="text-xl font-semibold">4</p>
                 <p className="mt-1 text-xs text-gray-500">Özel kategori</p>
               </div>
+
               <div className="h-10 w-px bg-[#e7e1d8]" />
+
               <div>
                 <p className="text-xl font-semibold">ShopSphere</p>
                 <p className="mt-1 text-xs text-gray-500">
@@ -323,13 +350,14 @@ export default async function Home() {
                   <p className="text-xs uppercase tracking-[0.2em] text-white/80">
                     Yeni favorin burada
                   </p>
+
                   <p className="mt-2 text-2xl font-medium sm:text-3xl">
                     Sade. Modern. Senin.
                   </p>
                 </div>
 
                 <a
-                  href="#products"
+                  href="/products"
                   aria-label="Ürünleri keşfet"
                   className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-xl text-[#252525] transition hover:bg-amber-600 hover:text-white"
                 >
@@ -372,7 +400,7 @@ export default async function Home() {
             {categories.map((category) => (
               <a
                 key={category.name}
-                href="#products"
+                href={category.href}
                 className="group relative overflow-hidden rounded-2xl bg-[#eee9e1]"
               >
                 <div className="relative aspect-[4/5] overflow-hidden">
@@ -414,47 +442,108 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* ÜRÜNLER */}
-      <section
-        id="products"
-        className="bg-[#faf9f6] px-5 py-20 sm:px-8 md:py-24"
-      >
+      {/* ÖNE ÇIKAN ÜRÜNLER VİTRİNİ */}
+      <section className="px-5 py-20 sm:px-8 md:py-24">
         <div className="mx-auto max-w-7xl">
-          <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
+          <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.22em] text-amber-700">
                 ShopSphere seçkisi
               </p>
 
               <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
-                Öne çıkan ürünler.
+                Öne çıkan ürünler
               </h2>
 
-              <p className="mt-4 max-w-lg text-sm leading-7 text-gray-500">
-                Senin için seçtiğimiz favori ürünlere göz at.
+              <p className="mt-3 max-w-lg text-sm leading-7 text-gray-500">
+                Senin için seçtiğimiz özel parçaları keşfet. Yeni favorin
+                burada olabilir.
               </p>
             </div>
 
             <a
-              href="#products"
-              className="inline-flex items-center gap-2 text-sm font-medium transition hover:text-amber-700"
+              href="/products"
+              className="group inline-flex items-center gap-3 text-sm font-medium text-[#252525] transition hover:text-amber-700"
             >
-              Koleksiyonu incele <span>↗</span>
+              Tüm ürünleri keşfet
+              <span className="transition-transform group-hover:translate-x-1">
+                →
+              </span>
             </a>
           </div>
 
-          {products.length > 0 ? (
-            <ProductList products={products} />
+          {featuredProducts.length > 0 ? (
+            <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 lg:grid-cols-4">
+              {featuredProducts.map((product) => (
+                <a
+                  key={product.id}
+                  href={`/products/${product.slug}`}
+                  className="group block"
+                >
+                  <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-[#eee9e1]">
+                    {product.imageUrl ? (
+                      <Image
+                        src={product.imageUrl}
+                        alt={product.title}
+                        fill
+                        unoptimized
+                        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                        className="object-cover transition duration-700 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-5xl">
+                        {product.emoji || "🛍️"}
+                      </div>
+                    )}
+
+                    <div className="absolute left-3 top-3 rounded-full border border-white/60 bg-white/90 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#252525] backdrop-blur sm:left-4 sm:top-4 sm:text-xs">
+                      Öne Çıkan
+                    </div>
+
+                    <div className="absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-full bg-white text-lg text-[#252525] shadow-sm transition group-hover:bg-amber-600 group-hover:text-white sm:bottom-4 sm:right-4">
+                      ↗
+                    </div>
+                  </div>
+
+                  <div className="mt-4">
+                    <p className="text-xs text-gray-500">
+                      {product.category}
+                    </p>
+
+                    <h3 className="mt-1.5 line-clamp-2 text-sm font-medium leading-6 text-[#252525] transition group-hover:text-amber-700 sm:text-base">
+                      {product.title}
+                    </h3>
+
+                    <p className="mt-2 text-sm font-semibold text-[#252525] sm:text-base">
+                      {product.price.toLocaleString("tr-TR", {
+                        style: "currency",
+                        currency: "TRY",
+                      })}
+                    </p>
+                  </div>
+                </a>
+              ))}
+            </div>
           ) : (
-            <div className="mt-10 rounded-2xl border border-gray-200 bg-white p-10 text-center">
-              <p className="text-lg font-medium">
-                Ürünler şu anda yüklenemiyor.
+            <div className="mt-10 rounded-3xl border border-[#e8e1d7] bg-white px-6 py-14 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#faf9f6] text-2xl">
+                ✦
+              </div>
+
+              <h3 className="mt-5 text-lg font-semibold">
+                Özel seçkimiz hazırlanıyor
+              </h3>
+
+              <p className="mx-auto mt-2 max-w-md text-sm leading-7 text-gray-500">
+                Çok yakında burada senin için seçilmiş ürünleri keşfedebilirsin.
               </p>
 
-              <p className="mt-2 text-sm text-gray-500">
-                Lütfen backend sunucusunun çalıştığından emin olup tekrar
-                deneyin.
-              </p>
+              <a
+                href="/products"
+                className="mt-6 inline-flex rounded-full bg-[#252525] px-6 py-3 text-sm font-medium text-white transition hover:bg-amber-700"
+              >
+                Tüm ürünleri incele
+              </a>
             </div>
           )}
         </div>
@@ -482,7 +571,7 @@ export default async function Home() {
             </div>
 
             <a
-              href="#products"
+              href="/products"
               className="inline-flex items-center justify-center gap-3 self-center rounded-full bg-white px-7 py-4 text-sm font-medium text-[#252525] transition hover:bg-amber-500"
             >
               Alışverişe başla <span>↗</span>
@@ -513,8 +602,22 @@ export default async function Home() {
                 Kategoriler
               </a>
 
-              <a href="#products" className="transition hover:text-amber-700">
-                Ürünler
+              <a href="/products" className="transition hover:text-amber-700">
+                Tüm ürünler
+              </a>
+
+              <a
+                href="/products?audience=WOMEN"
+                className="transition hover:text-amber-700"
+              >
+                Kadın koleksiyonu
+              </a>
+
+              <a
+                href="/products?audience=MEN"
+                className="transition hover:text-amber-700"
+              >
+                Erkek koleksiyonu
               </a>
             </div>
           </div>

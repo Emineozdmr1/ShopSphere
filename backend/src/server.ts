@@ -2261,6 +2261,7 @@ app.post(
         shoeSizes,
         categoryId,
         isActive,
+        isFeatured,
         subcategoryId,
       } = req.body;
 
@@ -2350,6 +2351,7 @@ app.post(
           sizes: sizes ?? [],
           shoeSizes: shoeSizes ?? [],
           isActive: isActive ?? true,
+          isFeatured: isFeatured ?? false,
           categoryId: Number(categoryId),
           subcategoryId:
             subcategoryId !== undefined && subcategoryId !== null
@@ -2406,6 +2408,7 @@ app.patch(
         categoryId,
         subcategoryId,
         isActive,
+        isFeatured,
       } = req.body;
 
       const existingProduct = await prisma.product.findUnique({
@@ -2489,6 +2492,12 @@ app.patch(
         });
       }
 
+      if (isFeatured !== undefined && typeof isFeatured !== "boolean") {
+  return res.status(400).json({
+    message: "Öne çıkarma durumu geçersiz.",
+  });
+}
+
       if (categoryId !== undefined) {
         if (!Number.isInteger(Number(categoryId)) || Number(categoryId) <= 0) {
           return res.status(400).json({
@@ -2550,6 +2559,7 @@ app.patch(
               subcategoryId === null ? null : Number(subcategoryId),
           }),
           ...(isActive !== undefined && { isActive }),
+          ...(isFeatured !== undefined && { isFeatured }),
         },
         include: {
           category: true,

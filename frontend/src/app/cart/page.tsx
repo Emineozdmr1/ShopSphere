@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useCart } from "@/components/CartContext";
 import type { Product } from "@/data/products";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 type ApiProduct = {
@@ -21,6 +22,8 @@ type ApiProduct = {
   colors: string[];
   sizes: string[];
   shoeSizes: number[];
+  targetAudience: "WOMEN" | "MEN" | "UNISEX";
+  isFeatured: boolean;
   category: {
     name: string;
   };
@@ -60,8 +63,8 @@ export default function CartPage() {
     async function getProducts() {
       try {
         const response = await fetch(`${API_URL}/products`, {
-  cache: "no-store",
-});
+          cache: "no-store",
+        });
 
         if (!response.ok) {
           throw new Error("Ürünler yüklenemedi.");
@@ -82,6 +85,8 @@ export default function CartPage() {
           sizes: product.sizes ?? [],
           shoeSizes: product.shoeSizes ?? [],
           category: product.category.name,
+          targetAudience: product.targetAudience ?? "UNISEX",
+          isFeatured: product.isFeatured ?? false,
         }));
 
         setProducts(mappedProducts);
@@ -97,8 +102,8 @@ export default function CartPage() {
   }, []);
 
   useEffect(() => {
-  loadAddresses();
-}, []);
+    loadAddresses();
+  }, []);
 
   async function loadAddresses() {
     setIsAddressLoading(true);
@@ -106,8 +111,8 @@ export default function CartPage() {
 
     try {
       const response = await fetch(`${API_URL}/addresses`, {
-  credentials: "include",
-});
+        credentials: "include",
+      });
 
       const data = await response.json();
 
@@ -190,20 +195,20 @@ export default function CartPage() {
 
     try {
       const response = await fetch(`${API_URL}/orders`, {
-  method: "POST",
-  credentials: "include",
-  headers: {
-    "Content-Type": "application/json",
-  },
-  body: JSON.stringify({
-    addressId: Number(selectedAddressId),
-    items: cart.map((item) => ({
-      productId: item.productId,
-      option: item.option,
-      quantity: item.quantity,
-    })),
-  }),
-});
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          addressId: Number(selectedAddressId),
+          items: cart.map((item) => ({
+            productId: item.productId,
+            option: item.option,
+            quantity: item.quantity,
+          })),
+        }),
+      });
 
       const data = await response.json();
 
@@ -385,25 +390,25 @@ export default function CartPage() {
                     className="rounded-3xl border border-[#eee9e1] bg-white p-5 transition duration-300 hover:shadow-md sm:p-7"
                   >
                     <div className="flex flex-col gap-6 sm:flex-row">
-                     <Link
-  href={`/products/${item.product.slug}`}
-  className="relative flex h-40 w-full shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[#eee9e1] transition hover:bg-[#e8dfd3] sm:h-40 sm:w-40"
->
-  {item.product.imageUrl ? (
-    <Image
-      src={item.product.imageUrl}
-      alt={item.product.title}
-      fill
-      sizes="160px"
-      className="object-contain p-3 transition duration-500 hover:scale-110"
-      unoptimized
-    />
-  ) : (
-    <span className="text-6xl transition duration-500 hover:scale-110">
-      {item.product.emoji}
-    </span>
-  )}
-</Link>
+                      <Link
+                        href={`/products/${item.product.slug}`}
+                        className="relative flex h-40 w-full shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[#eee9e1] transition hover:bg-[#e8dfd3] sm:h-40 sm:w-40"
+                      >
+                        {item.product.imageUrl ? (
+                          <Image
+                            src={item.product.imageUrl}
+                            alt={item.product.title}
+                            fill
+                            sizes="160px"
+                            className="object-contain p-3 transition duration-500 hover:scale-110"
+                            unoptimized
+                          />
+                        ) : (
+                          <span className="text-6xl transition duration-500 hover:scale-110">
+                            {item.product.emoji}
+                          </span>
+                        )}
+                      </Link>
 
                       <div className="flex flex-1 flex-col justify-between gap-5">
                         <div>

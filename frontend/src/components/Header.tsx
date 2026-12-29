@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -40,24 +39,52 @@ export default function Header() {
           Shop<span className="text-amber-600">Sphere</span>
         </Link>
 
-        {/* Navigasyon */}
-        <nav className="hidden items-center gap-8 text-sm text-gray-600 md:flex">
-          <Link href="/" className="transition hover:text-amber-600">
+        {/* Mağaza Navigasyonu */}
+        <nav className="hidden items-center gap-7 text-sm font-medium text-gray-600 md:flex">
+          <Link href="/" className="transition hover:text-amber-700">
             Ana Sayfa
           </Link>
 
           <Link
-            href="/#categories"
-            className="transition hover:text-amber-600"
+            href="/products?audience=WOMEN"
+            className="transition hover:text-amber-700"
           >
-            Kategoriler
+            Kadın
           </Link>
 
           <Link
-            href="/#products"
-            className="transition hover:text-amber-600"
+            href="/products?audience=MEN"
+            className="transition hover:text-amber-700"
           >
-            Ürünler
+            Erkek
+          </Link>
+
+          <Link
+            href="/products?category=Moda"
+            className="transition hover:text-amber-700"
+          >
+            Moda
+          </Link>
+
+          <Link
+            href="/products?category=Aksesuar"
+            className="transition hover:text-amber-700"
+          >
+            Aksesuar
+          </Link>
+
+          <Link
+            href="/products?category=Teknoloji"
+            className="transition hover:text-amber-700"
+          >
+            Teknoloji
+          </Link>
+
+          <Link
+            href="/products?category=Yaşam"
+            className="transition hover:text-amber-700"
+          >
+            Yaşam
           </Link>
         </nav>
 

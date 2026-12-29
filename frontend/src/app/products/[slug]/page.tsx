@@ -19,6 +19,8 @@ type ApiProduct = {
   colors: string[];
   sizes: string[];
   shoeSizes: number[];
+  targetAudience: "WOMEN" | "MEN" | "UNISEX";
+isFeatured: boolean;
   category: {
     name: string;
   };
@@ -63,6 +65,8 @@ const apiProduct = products.find(
       sizes: apiProduct.sizes,
       shoeSizes: apiProduct.shoeSizes,
       category: apiProduct.category.name,
+      targetAudience: apiProduct.targetAudience,
+      isFeatured: apiProduct.isFeatured,
     };
 
     return <ProductDetailClient product={product} />;

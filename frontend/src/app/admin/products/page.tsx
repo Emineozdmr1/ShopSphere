@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -33,10 +32,11 @@ type Product = {
   sizes: string[];
   shoeSizes: number[];
   isActive: boolean;
+  isFeatured: boolean;
   categoryId: number;
   category: Category;
   subcategoryId: number | null;
-subcategory: Subcategory | null;
+  subcategory: Subcategory | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -51,9 +51,10 @@ type ProductForm = {
   colors: string;
   sizes: string;
   shoeSizes: string;
- categoryId: string;
- subcategoryId: string;
- isActive: boolean;
+  categoryId: string;
+  subcategoryId: string;
+  isActive: boolean;
+  isFeatured: boolean;
 };
 
 const emptyForm: ProductForm = {
@@ -69,6 +70,7 @@ const emptyForm: ProductForm = {
   categoryId: "",
   subcategoryId: "",
   isActive: true,
+  isFeatured: false,
 };
 
 const formatPrice = (price: number | string) =>
@@ -105,25 +107,27 @@ export default function AdminProductsPage() {
   const [sortBy, setSortBy] = useState("newest");
   const [page, setPage] = useState(1);
   const [subcategoryFilter, setSubcategoryFilter] = useState("ALL");
+
   const pageSize = 8;
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [form, setForm] = useState<ProductForm>(emptyForm);
-  const selectedCategory = categories.find(
-  (category) => String(category.id) === form.categoryId
-);
-
-const availableSubcategories = selectedCategory?.subcategories ?? [];
-const filterSubcategories =
-  categoryFilter === "ALL"
-    ? categories.flatMap((category) => category.subcategories)
-    : categories.find(
-        (category) => String(category.id) === categoryFilter
-      )?.subcategories ?? [];
   const [formError, setFormError] = useState("");
-
   const [imageError, setImageError] = useState(false);
+
+  const selectedCategory = categories.find(
+    (category) => String(category.id) === form.categoryId
+  );
+
+  const availableSubcategories = selectedCategory?.subcategories ?? [];
+
+  const filterSubcategories =
+    categoryFilter === "ALL"
+      ? categories.flatMap((category) => category.subcategories)
+      : categories.find(
+          (category) => String(category.id) === categoryFilter
+        )?.subcategories ?? [];
 
   const fetchData = useCallback(async () => {
     try {
@@ -144,15 +148,11 @@ const filterSubcategories =
       const categoryData = await categoryResponse.json();
 
       if (!productResponse.ok) {
-        throw new Error(
-          productData.message || "Ürünler alınamadı."
-        );
+        throw new Error(productData.message || "Ürünler alınamadı.");
       }
 
       if (!categoryResponse.ok) {
-        throw new Error(
-          categoryData.message || "Kategoriler alınamadı."
-        );
+        throw new Error(categoryData.message || "Kategoriler alınamadı.");
       }
 
       setProducts(productData.products ?? []);
@@ -181,22 +181,22 @@ const filterSubcategories =
     const lowStock = products.filter(
       (p) => p.isActive && p.stock <= 5
     );
+    const featured = products.filter((p) => p.isFeatured);
 
     return {
       total: products.length,
       active: active.length,
       inactive: inactive.length,
       lowStock: lowStock.length,
+      featured: featured.length,
     };
   }, [products]);
 
-  
   const filteredProducts = useMemo(() => {
     let result = [...products];
 
     const query = search.trim().toLocaleLowerCase("tr-TR");
 
-    // Ürün adı, slug, ID, ana kategori ve alt kategoriye göre arama
     if (query) {
       result = result.filter(
         (product) =>
@@ -212,21 +212,18 @@ const filterSubcategories =
       );
     }
 
-    // Ana kategori filtresi
     if (categoryFilter !== "ALL") {
       result = result.filter(
         (product) => String(product.categoryId) === categoryFilter
       );
     }
 
-    // Alt kategori filtresi
     if (subcategoryFilter !== "ALL") {
       result = result.filter(
         (product) => String(product.subcategoryId) === subcategoryFilter
       );
     }
 
-    // Ürün durumu filtresi
     if (statusFilter === "ACTIVE") {
       result = result.filter((product) => product.isActive);
     } else if (statusFilter === "INACTIVE") {
@@ -241,7 +238,6 @@ const filterSubcategories =
       );
     }
 
-    // Sıralama
     switch (sortBy) {
       case "oldest":
         result.sort(
@@ -297,11 +293,9 @@ const filterSubcategories =
     page * pageSize
   );
 
-  // Filtre değiştiğinde ilk sayfaya dön
   useEffect(() => {
     setPage(1);
   }, [search, categoryFilter, subcategoryFilter, statusFilter, sortBy]);
-
 
   function openCreateModal() {
     setEditingProduct(null);
@@ -325,10 +319,11 @@ const filterSubcategories =
       sizes: product.sizes.join(", "),
       shoeSizes: product.shoeSizes.join(", "),
       categoryId: String(product.categoryId),
-subcategoryId: product.subcategoryId
-  ? String(product.subcategoryId)
-  : "",
-isActive: product.isActive,
+      subcategoryId: product.subcategoryId
+        ? String(product.subcategoryId)
+        : "",
+      isActive: product.isActive,
+      isFeatured: product.isFeatured ?? false,
     });
 
     setFormError("");
@@ -416,7 +411,9 @@ isActive: product.isActive,
         (item) => !Number.isInteger(Number(item)) || Number(item) <= 0
       )
     ) {
-      setFormError("Ayakkabı numaralarını virgülle ayrılmış pozitif tam sayılar olarak girin.");
+      setFormError(
+        "Ayakkabı numaralarını virgülle ayrılmış pozitif tam sayılar olarak girin."
+      );
       return;
     }
 
@@ -427,14 +424,15 @@ isActive: product.isActive,
       stock,
       categoryId,
       subcategoryId: form.subcategoryId
-  ? Number(form.subcategoryId)
-  : null,
+        ? Number(form.subcategoryId)
+        : null,
       imageUrl: form.imageUrl.trim() || null,
       emoji: form.emoji.trim() || "🛍️",
       colors: parseStringList(form.colors),
       sizes: parseStringList(form.sizes),
       shoeSizes,
       isActive: form.isActive,
+      isFeatured: form.isFeatured,
     };
 
     try {
@@ -544,365 +542,363 @@ isActive: product.isActive,
   }
 
   return (
-     <main className="min-h-screen bg-[#f7f7f5] text-[#252525]">
-    <section className="w-full min-w-0">
-      <div className="p-5 md:p-10 max-w-[1600px] mx-auto">
-            {/* PAGE TITLE */}
-            <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-5 mb-9">
-              <div>
-                <p className="text-xs font-semibold tracking-[2px] text-amber-600 mb-3">
-                  SHOPSPHERE YÖNETİM MERKEZİ
-                </p>
-                <h1 className="text-3xl md:text-[34px] font-bold tracking-tight">
-                  Ürün Yönetimi
-                </h1>
-                <p className="text-gray-500 mt-2">
-                  Ürün kataloğunuzu yönetin, yeni ürünler ekleyin ve stok durumunu takip edin.
-                </p>
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-3">
-                <button
-                  onClick={() => {
-                    setLoading(true);
-                    fetchData();
-                  }}
-                  className="px-5 py-3 rounded-xl bg-white border border-gray-200 text-sm font-medium hover:border-amber-400 hover:text-amber-700 transition-all duration-200 hover:-translate-y-0.5"
-                >
-                  ↻ &nbsp; Yenile
-                </button>
-
-                <button
-                  onClick={openCreateModal}
-                  className="px-6 py-3 rounded-xl bg-[#252525] text-white text-sm font-semibold shadow-sm hover:bg-amber-600 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.98]"
-                >
-                  <span className="text-lg mr-2">＋</span>
-                  Yeni Ürün Ekle
-                </button>
-              </div>
+    <main className="min-h-screen bg-[#f7f7f5] text-[#252525]">
+      <section className="w-full min-w-0">
+        <div className="p-5 md:p-10 max-w-[1600px] mx-auto">
+          <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-5 mb-9">
+            <div>
+              <p className="text-xs font-semibold tracking-[2px] text-amber-600 mb-3">
+                SHOPSPHERE YÖNETİM MERKEZİ
+              </p>
+              <h1 className="text-3xl md:text-[34px] font-bold tracking-tight">
+                Ürün Yönetimi
+              </h1>
+              <p className="text-gray-500 mt-2">
+                Ürün kataloğunuzu yönetin, yeni ürünler ekleyin ve stok durumunu takip edin.
+              </p>
             </div>
 
-            {/* NOTIFICATIONS */}
-            {error && (
-              <div className="mb-6 p-4 bg-red-50 border border-red-100 text-red-700 rounded-xl text-sm flex items-start gap-3">
-                <span className="text-lg">⚠</span>
-                <div className="flex-1">{error}</div>
-                <button onClick={() => setError("")} className="font-bold">
-                  ×
-                </button>
-              </div>
-            )}
+            <div className="flex flex-col sm:flex-row gap-3">
+              <button
+                onClick={() => {
+                  setLoading(true);
+                  fetchData();
+                }}
+                className="px-5 py-3 rounded-xl bg-white border border-gray-200 text-sm font-medium hover:border-amber-400 hover:text-amber-700 transition-all duration-200 hover:-translate-y-0.5"
+              >
+                ↻ &nbsp; Yenile
+              </button>
 
-            {success && (
-              <div className="mb-6 p-4 bg-emerald-50 border border-emerald-100 text-emerald-700 rounded-xl text-sm flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2 duration-300">
-                <span>✓ &nbsp; {success}</span>
-                <button onClick={() => setSuccess("")} className="font-bold">
-                  ×
-                </button>
-              </div>
-            )}
-
-            {/* SUMMARY */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 mb-8">
-              <StatCard title="Toplam Ürün" value={stats.total} icon="◇" color="amber" />
-              <StatCard title="Aktif Ürün" value={stats.active} icon="✓" color="green" />
-              <StatCard title="Düşük Stok" value={stats.lowStock} icon="!" color="orange" />
-              <StatCard title="Pasif Ürün" value={stats.inactive} icon="◌" color="purple" />
+              <button
+                onClick={openCreateModal}
+                className="px-6 py-3 rounded-xl bg-[#252525] text-white text-sm font-semibold shadow-sm hover:bg-amber-600 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.98]"
+              >
+                <span className="text-lg mr-2">＋</span>
+                Yeni Ürün Ekle
+              </button>
             </div>
-
-            {/* PRODUCT TABLE */}
-            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-
-              <div className="p-6 md:p-8 border-b border-gray-100">
-                <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-5">
-                  <div>
-                    <h2 className="text-lg font-bold">Ürün Kataloğu</h2>
-                    <p className="text-sm text-gray-400 mt-1">
-                      {filteredProducts.length} ürün listeleniyor
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
-                    <div className="relative sm:col-span-2 xl:col-span-1">
-                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">
-                        ⌕
-                      </span>
-                      <input
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Ürün ara..."
-                        className="w-full bg-[#f7f7f5] border border-gray-100 rounded-xl py-3 pl-10 pr-4 text-sm outline-none focus:border-amber-300 focus:ring-4 focus:ring-amber-50 transition"
-                      />
-                    </div>
-
-                    
-<select
-  value={categoryFilter}
-  onChange={(e) => {
-    setCategoryFilter(e.target.value);
-    setSubcategoryFilter("ALL");
-  }}
-  className="bg-[#f7f7f5] border border-gray-100 rounded-xl px-3 py-3 text-sm outline-none focus:border-amber-300"
->
-  <option value="ALL">Tüm Kategoriler</option>
-  {categories.map((category) => (
-    <option key={category.id} value={category.id}>
-      {category.name}
-    </option>
-  ))}
-</select>
-<select
-  value={subcategoryFilter}
-  onChange={(e) => setSubcategoryFilter(e.target.value)}
-  className="bg-[#f7f7f5] border border-gray-100 rounded-xl px-3 py-3 text-sm outline-none focus:border-amber-300"
->
-  <option value="ALL">Tüm Alt Kategoriler</option>
-  {filterSubcategories.map((subcategory) => (
-    <option key={subcategory.id} value={subcategory.id}>
-      {subcategory.name}
-    </option>
-  ))}
-</select>
-
-                    <select
-                      value={statusFilter}
-                      onChange={(e) => setStatusFilter(e.target.value)}
-                      className="bg-[#f7f7f5] border border-gray-100 rounded-xl px-3 py-3 text-sm outline-none focus:border-amber-300"
-                    >
-                      <option value="ALL">Tüm Durumlar</option>
-                      <option value="ACTIVE">Aktif</option>
-                      <option value="INACTIVE">Pasif</option>
-                      <option value="LOW_STOCK">Düşük Stok</option>
-                      <option value="OUT_OF_STOCK">Stokta Yok</option>
-                    </select>
-
-                    <select
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value)}
-                      className="bg-[#f7f7f5] border border-gray-100 rounded-xl px-3 py-3 text-sm outline-none focus:border-amber-300"
-                    >
-                      <option value="newest">En Yeni</option>
-                      <option value="oldest">En Eski</option>
-                      <option value="price-low">Fiyat: Artan</option>
-                      <option value="price-high">Fiyat: Azalan</option>
-                      <option value="stock-low">Stok: En Az</option>
-                      <option value="name">Ürün Adı</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              {filteredProducts.length === 0 ? (
-                <div className="p-14 md:p-20 text-center">
-                  <div className="w-16 h-16 rounded-2xl bg-[#faf9f6] flex items-center justify-center text-3xl mx-auto mb-5">
-                    📦
-                  </div>
-                  <h3 className="font-semibold text-lg mb-2">
-                    {products.length === 0
-                      ? "Henüz ürün bulunmuyor"
-                      : "Aramanızla eşleşen ürün yok"}
-                  </h3>
-                  <p className="text-sm text-gray-400 max-w-md mx-auto mb-6">
-                    {products.length === 0
-                      ? "Mağazanıza ilk ürünü ekleyerek başlayabilirsiniz."
-                      : "Arama kelimesini veya filtrelerinizi değiştirmeyi deneyin."}
-                  </p>
-                  {products.length === 0 && (
-                    <button
-                      onClick={openCreateModal}
-                      className="bg-[#252525] text-white px-6 py-3 rounded-xl text-sm hover:bg-amber-600 transition"
-                    >
-                      ＋ İlk Ürünü Ekle
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left min-w-[900px]">
-                    <thead className="bg-[#faf9f6] text-[11px] uppercase tracking-wider text-gray-400">
-                      <tr>
-                        <th className="px-6 py-4 font-semibold">Ürün</th>
-                        <th className="px-6 py-4 font-semibold">Kategori</th>
-                        <th className="px-6 py-4 text-left">Alt Kategori</th>
-                        <th className="px-6 py-4 font-semibold">Fiyat</th>
-                        <th className="px-6 py-4 font-semibold">Stok</th>
-                        <th className="px-6 py-4 font-semibold">Durum</th>
-                        <th className="px-6 py-4 font-semibold">Eklenme</th>
-                        <th className="px-6 py-4 font-semibold text-right">İşlemler</th>
-                      </tr>
-                    </thead>
-
-                    
-<tbody className="divide-y divide-gray-50">
-  {paginatedProducts.map((product) => (
-    <tr
-      key={product.id}
-      className="group hover:bg-[#faf9f6]/80 transition-colors duration-200"
-    >
-      <td className="px-6 py-5">
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 shrink-0 rounded-xl bg-[#f7f5f0] border border-gray-100 overflow-hidden flex items-center justify-center">
-            {product.imageUrl ? (
-              <img
-                src={product.imageUrl}
-                alt={product.title}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <span className="text-2xl">{product.emoji}</span>
-            )}
           </div>
-          <div className="min-w-0">
-            <p className="font-semibold text-sm truncate max-w-[220px]">
-              {product.title}
-            </p>
-            <p className="text-xs text-gray-400 mt-1">
-              Ürün #{product.id}
-            </p>
-          </div>
-        </div>
-      </td>
 
-      {/* Ana Kategori */}
-      <td className="px-6 py-5">
-        <span className="inline-flex px-3 py-1.5 rounded-lg bg-gray-50 text-gray-600 text-xs">
-          {product.category?.name || "Kategorisiz"}
-        </span>
-      </td>
-
-      {/* Alt Kategori */}
-      <td className="px-6 py-5">
-        <span className="inline-flex px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 text-xs whitespace-nowrap">
-          {product.subcategory?.name || "Alt kategorisiz"}
-        </span>
-      </td>
-
-      {/* Fiyat */}
-      <td className="px-6 py-5 text-sm font-semibold whitespace-nowrap">
-        {formatPrice(product.price)}
-      </td>
-
-      {/* Stok */}
-      <td className="px-6 py-5">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold">
-            {product.stock}
-          </span>
-          {product.stock === 0 ? (
-            <span className="text-[10px] px-2 py-1 rounded-full bg-red-50 text-red-600">
-              Tükendi
-            </span>
-          ) : product.stock <= 5 ? (
-            <span className="text-[10px] px-2 py-1 rounded-full bg-amber-50 text-amber-700">
-              Az
-            </span>
-          ) : (
-            <span className="text-[10px] px-2 py-1 rounded-full bg-emerald-50 text-emerald-700">
-              Yeterli
-            </span>
+          {error && (
+            <div className="mb-6 p-4 bg-red-50 border border-red-100 text-red-700 rounded-xl text-sm flex items-start gap-3">
+              <span className="text-lg">⚠</span>
+              <div className="flex-1">{error}</div>
+              <button onClick={() => setError("")} className="font-bold">
+                ×
+              </button>
+            </div>
           )}
-        </div>
-      </td>
 
-      {/* Durum */}
-      <td className="px-6 py-5">
-        <span
-          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium ${
-            product.isActive
-              ? "bg-emerald-50 text-emerald-700"
-              : "bg-gray-100 text-gray-500"
-          }`}
-        >
-          <span
-            className={`w-1.5 h-1.5 rounded-full ${
-              product.isActive ? "bg-emerald-500" : "bg-gray-400"
-            }`}
-          />
-          {product.isActive ? "Aktif" : "Pasif"}
-        </span>
-      </td>
+          {success && (
+            <div className="mb-6 p-4 bg-emerald-50 border border-emerald-100 text-emerald-700 rounded-xl text-sm flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2 duration-300">
+              <span>✓ &nbsp; {success}</span>
+              <button onClick={() => setSuccess("")} className="font-bold">
+                ×
+              </button>
+            </div>
+          )}
 
-      {/* Oluşturulma Tarihi */}
-      <td className="px-6 py-5 text-xs text-gray-500 whitespace-nowrap">
-        {formatDate(product.createdAt)}
-      </td>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 mb-8">
+            <StatCard title="Toplam Ürün" value={stats.total} icon="◇" color="amber" />
+            <StatCard title="Aktif Ürün" value={stats.active} icon="✓" color="green" />
+            <StatCard title="Düşük Stok" value={stats.lowStock} icon="!" color="orange" />
+            <StatCard title="Öne Çıkan Ürün" value={stats.featured} icon="★" color="purple" />
+          </div>
 
-      {/* İşlemler */}
-      <td className="px-6 py-5">
-        <div className="flex items-center justify-end gap-2">
-          <button
-            onClick={() => openEditModal(product)}
-            title="Ürünü düzenle"
-            className="w-9 h-9 rounded-lg border border-gray-200 text-gray-500 hover:bg-amber-50 hover:text-amber-700 hover:border-amber-200 transition-all duration-200 hover:-translate-y-0.5"
-          >
-            ✎
-          </button>
-          <button
-            onClick={() => toggleProductStatus(product)}
-            disabled={updatingId === product.id}
-            title={product.isActive ? "Pasife al" : "Aktifleştir"}
-            className="w-9 h-9 rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-100 hover:text-[#252525] transition-all duration-200 disabled:opacity-40"
-          >
-            {updatingId === product.id
-              ? "…"
-              : product.isActive
-                ? "◌"
-                : "✓"}
-          </button>
-        </div>
-      </td>
-    </tr>
-  ))}
-</tbody>
-
-                  </table>
-                </div>
-              )}
-
-              {/* PAGINATION */}
-              {filteredProducts.length > 0 && (
-                <div className="px-6 py-5 bg-[#faf9f6] border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-4">
-                  <p className="text-xs text-gray-500">
-                    {filteredProducts.length} sonuçtan{" "}
-                    {(page - 1) * pageSize + 1}–
-                    {Math.min(page * pageSize, filteredProducts.length)} arası gösteriliyor
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+            <div className="p-6 md:p-8 border-b border-gray-100">
+              <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-5">
+                <div>
+                  <h2 className="text-lg font-bold">Ürün Kataloğu</h2>
+                  <p className="text-sm text-gray-400 mt-1">
+                    {filteredProducts.length} ürün listeleniyor
                   </p>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      disabled={page === 1}
-                      className="px-4 py-2 rounded-lg border border-gray-200 bg-white text-xs font-medium hover:border-amber-400 disabled:opacity-40 disabled:cursor-not-allowed transition"
-                    >
-                      ← Önceki
-                    </button>
-
-                    <span className="text-xs text-gray-500 px-2">
-                      {page} / {totalPages}
-                    </span>
-
-                    <button
-                      onClick={() =>
-                        setPage((p) => Math.min(totalPages, p + 1))
-                      }
-                      disabled={page === totalPages}
-                      className="px-4 py-2 rounded-lg border border-gray-200 bg-white text-xs font-medium hover:border-amber-400 disabled:opacity-40 disabled:cursor-not-allowed transition"
-                    >
-                      Sonraki →
-                    </button>
-                  </div>
                 </div>
-              )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
+                  <div className="relative sm:col-span-2 xl:col-span-1">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">
+                      ⌕
+                    </span>
+                    <input
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Ürün ara..."
+                      className="w-full bg-[#f7f7f5] border border-gray-100 rounded-xl py-3 pl-10 pr-4 text-sm outline-none focus:border-amber-300 focus:ring-4 focus:ring-amber-50 transition"
+                    />
+                  </div>
+
+                  <select
+                    value={categoryFilter}
+                    onChange={(e) => {
+                      setCategoryFilter(e.target.value);
+                      setSubcategoryFilter("ALL");
+                    }}
+                    className="bg-[#f7f7f5] border border-gray-100 rounded-xl px-3 py-3 text-sm outline-none focus:border-amber-300"
+                  >
+                    <option value="ALL">Tüm Kategoriler</option>
+                    {categories.map((category) => (
+                      <option key={category.id} value={category.id}>
+                        {category.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={subcategoryFilter}
+                    onChange={(e) => setSubcategoryFilter(e.target.value)}
+                    className="bg-[#f7f7f5] border border-gray-100 rounded-xl px-3 py-3 text-sm outline-none focus:border-amber-300"
+                  >
+                    <option value="ALL">Tüm Alt Kategoriler</option>
+                    {filterSubcategories.map((subcategory) => (
+                      <option key={subcategory.id} value={subcategory.id}>
+                        {subcategory.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="bg-[#f7f7f5] border border-gray-100 rounded-xl px-3 py-3 text-sm outline-none focus:border-amber-300"
+                  >
+                    <option value="ALL">Tüm Durumlar</option>
+                    <option value="ACTIVE">Aktif</option>
+                    <option value="INACTIVE">Pasif</option>
+                    <option value="LOW_STOCK">Düşük Stok</option>
+                    <option value="OUT_OF_STOCK">Stokta Yok</option>
+                  </select>
+
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                    className="bg-[#f7f7f5] border border-gray-100 rounded-xl px-3 py-3 text-sm outline-none focus:border-amber-300"
+                  >
+                    <option value="newest">En Yeni</option>
+                    <option value="oldest">En Eski</option>
+                    <option value="price-low">Fiyat: Artan</option>
+                    <option value="price-high">Fiyat: Azalan</option>
+                    <option value="stock-low">Stok: En Az</option>
+                    <option value="name">Ürün Adı</option>
+                  </select>
+                </div>
+              </div>
             </div>
 
-            <footer className="flex flex-col sm:flex-row justify-between gap-3 text-xs text-gray-400 mt-8 px-1">
-              <p>© 2026 ShopSphere Yönetim Paneli</p>
-              <p>Modern E-Commerce Management</p>
-            </footer>
-          </div>
-        </section>
+            {filteredProducts.length === 0 ? (
+              <div className="p-14 md:p-20 text-center">
+                <div className="w-16 h-16 rounded-2xl bg-[#faf9f6] flex items-center justify-center text-3xl mx-auto mb-5">
+                  📦
+                </div>
+                <h3 className="font-semibold text-lg mb-2">
+                  {products.length === 0
+                    ? "Henüz ürün bulunmuyor"
+                    : "Aramanızla eşleşen ürün yok"}
+                </h3>
+                <p className="text-sm text-gray-400 max-w-md mx-auto mb-6">
+                  {products.length === 0
+                    ? "Mağazanıza ilk ürünü ekleyerek başlayabilirsiniz."
+                    : "Arama kelimesini veya filtrelerinizi değiştirmeyi deneyin."}
+                </p>
+                {products.length === 0 && (
+                  <button
+                    onClick={openCreateModal}
+                    className="bg-[#252525] text-white px-6 py-3 rounded-xl text-sm hover:bg-amber-600 transition"
+                  >
+                    ＋ İlk Ürünü Ekle
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left min-w-[1000px]">
+                  <thead className="bg-[#faf9f6] text-[11px] uppercase tracking-wider text-gray-400">
+                    <tr>
+                      <th className="px-6 py-4 font-semibold">Ürün</th>
+                      <th className="px-6 py-4 font-semibold">Kategori</th>
+                      <th className="px-6 py-4 font-semibold">Alt Kategori</th>
+                      <th className="px-6 py-4 font-semibold">Fiyat</th>
+                      <th className="px-6 py-4 font-semibold">Stok</th>
+                      <th className="px-6 py-4 font-semibold">Durum</th>
+                      <th className="px-6 py-4 font-semibold">Ana Sayfa</th>
+                      <th className="px-6 py-4 font-semibold">Eklenme</th>
+                      <th className="px-6 py-4 font-semibold text-right">İşlemler</th>
+                    </tr>
+                  </thead>
 
-      {/* PRODUCT MODAL */}
+                  <tbody className="divide-y divide-gray-50">
+                    {paginatedProducts.map((product) => (
+                      <tr
+                        key={product.id}
+                        className="group hover:bg-[#faf9f6]/80 transition-colors duration-200"
+                      >
+                        <td className="px-6 py-5">
+                          <div className="flex items-center gap-4">
+                            <div className="w-14 h-14 shrink-0 rounded-xl bg-[#f7f5f0] border border-gray-100 overflow-hidden flex items-center justify-center">
+                              {product.imageUrl ? (
+                                <img
+                                  src={product.imageUrl}
+                                  alt={product.title}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <span className="text-2xl">{product.emoji}</span>
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-semibold text-sm truncate max-w-[220px]">
+                                {product.title}
+                              </p>
+                              <p className="text-xs text-gray-400 mt-1">
+                                Ürün #{product.id}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="px-6 py-5">
+                          <span className="inline-flex px-3 py-1.5 rounded-lg bg-gray-50 text-gray-600 text-xs">
+                            {product.category?.name || "Kategorisiz"}
+                          </span>
+                        </td>
+
+                        <td className="px-6 py-5">
+                          <span className="inline-flex px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 text-xs whitespace-nowrap">
+                            {product.subcategory?.name || "Alt kategorisiz"}
+                          </span>
+                        </td>
+
+                        <td className="px-6 py-5 text-sm font-semibold whitespace-nowrap">
+                          {formatPrice(product.price)}
+                        </td>
+
+                        <td className="px-6 py-5">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-semibold">
+                              {product.stock}
+                            </span>
+                            {product.stock === 0 ? (
+                              <span className="text-[10px] px-2 py-1 rounded-full bg-red-50 text-red-600">
+                                Tükendi
+                              </span>
+                            ) : product.stock <= 5 ? (
+                              <span className="text-[10px] px-2 py-1 rounded-full bg-amber-50 text-amber-700">
+                                Az
+                              </span>
+                            ) : (
+                              <span className="text-[10px] px-2 py-1 rounded-full bg-emerald-50 text-emerald-700">
+                                Yeterli
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        <td className="px-6 py-5">
+                          <span
+                            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium ${
+                              product.isActive
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-gray-100 text-gray-500"
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                product.isActive
+                                  ? "bg-emerald-500"
+                                  : "bg-gray-400"
+                              }`}
+                            />
+                            {product.isActive ? "Aktif" : "Pasif"}
+                          </span>
+                        </td>
+
+                        <td className="px-6 py-5">
+                          {product.isFeatured ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
+                              <span>★</span>
+                              Öne Çıkan
+                            </span>
+                          ) : (
+                            <span className="text-xs text-gray-400">
+                              Standart
+                            </span>
+                          )}
+                        </td>
+
+                        <td className="px-6 py-5 text-xs text-gray-500 whitespace-nowrap">
+                          {formatDate(product.createdAt)}
+                        </td>
+
+                        <td className="px-6 py-5">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              onClick={() => openEditModal(product)}
+                              title="Ürünü düzenle"
+                              className="w-9 h-9 rounded-lg border border-gray-200 text-gray-500 hover:bg-amber-50 hover:text-amber-700 hover:border-amber-200 transition-all duration-200 hover:-translate-y-0.5"
+                            >
+                              ✎
+                            </button>
+                            <button
+                              onClick={() => toggleProductStatus(product)}
+                              disabled={updatingId === product.id}
+                              title={product.isActive ? "Pasife al" : "Aktifleştir"}
+                              className="w-9 h-9 rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-100 hover:text-[#252525] transition-all duration-200 disabled:opacity-40"
+                            >
+                              {updatingId === product.id
+                                ? "…"
+                                : product.isActive
+                                  ? "◌"
+                                  : "✓"}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {filteredProducts.length > 0 && (
+              <div className="px-6 py-5 bg-[#faf9f6] border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <p className="text-xs text-gray-500">
+                  {filteredProducts.length} sonuçtan{" "}
+                  {(page - 1) * pageSize + 1}–
+                  {Math.min(page * pageSize, filteredProducts.length)} arası gösteriliyor
+                </p>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={page === 1}
+                    className="px-4 py-2 rounded-lg border border-gray-200 bg-white text-xs font-medium hover:border-amber-400 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                  >
+                    ← Önceki
+                  </button>
+
+                  <span className="text-xs text-gray-500 px-2">
+                    {page} / {totalPages}
+                  </span>
+
+                  <button
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={page === totalPages}
+                    className="px-4 py-2 rounded-lg border border-gray-200 bg-white text-xs font-medium hover:border-amber-400 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                  >
+                    Sonraki →
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <footer className="flex flex-col sm:flex-row justify-between gap-3 text-xs text-gray-400 mt-8 px-1">
+            <p>© 2026 ShopSphere Yönetim Paneli</p>
+            <p>Modern E-Commerce Management</p>
+          </footer>
+        </div>
+      </section>
+
       {modalOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200"
@@ -913,8 +909,6 @@ isActive: product.isActive,
           }}
         >
           <div className="bg-white rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-4xl max-h-[94vh] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200">
-
-            {/* MODAL HEADER */}
             <div className="px-6 md:px-8 py-5 border-b border-gray-100 flex items-center justify-between">
               <div>
                 <p className="text-[10px] tracking-[2px] text-amber-600 font-semibold mb-1">
@@ -934,19 +928,14 @@ isActive: product.isActive,
               </button>
             </div>
 
-            {/* MODAL BODY */}
-            <form
-              onSubmit={saveProduct}
-              className="overflow-y-auto flex-1"
-            >
+            <form onSubmit={saveProduct} className="overflow-y-auto flex-1">
               <div className="p-6 md:p-8 grid grid-cols-1 lg:grid-cols-3 gap-7">
-
-                {/* LEFT FORM */}
                 <div className="lg:col-span-2 space-y-6">
-
                   <div>
                     <div className="flex items-center gap-2 mb-4">
-                      <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center text-sm font-bold">1</span>
+                      <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center text-sm font-bold">
+                        1
+                      </span>
                       <h3 className="font-semibold">Temel Ürün Bilgileri</h3>
                     </div>
 
@@ -1005,49 +994,51 @@ isActive: product.isActive,
                       </div>
 
                       <FormField label="Kategori *">
-  <select
-    required
-    value={form.categoryId}
-    onChange={(e) => {
-      updateForm("categoryId", e.target.value);
-      updateForm("subcategoryId", "");
-    }}
-    className="form-input"
-  >
-    <option value="">Kategori seçin</option>
-    {categories.map((category) => (
-      <option key={category.id} value={category.id}>
-        {category.name}
-      </option>
-    ))}
-  </select>
-</FormField>
+                        <select
+                          required
+                          value={form.categoryId}
+                          onChange={(e) => {
+                            updateForm("categoryId", e.target.value);
+                            updateForm("subcategoryId", "");
+                          }}
+                          className="form-input"
+                        >
+                          <option value="">Kategori seçin</option>
+                          {categories.map((category) => (
+                            <option key={category.id} value={category.id}>
+                              {category.name}
+                            </option>
+                          ))}
+                        </select>
+                      </FormField>
 
-<FormField label="Alt Kategori">
-  <select
-    value={form.subcategoryId}
-    onChange={(e) => updateForm("subcategoryId", e.target.value)}
-    disabled={!form.categoryId || availableSubcategories.length === 0}
-    className="form-input disabled:bg-gray-100 disabled:text-gray-400"
-  >
-    <option value="">Alt kategori seçin (isteğe bağlı)</option>
-    {availableSubcategories.map((subcategory) => (
-      <option key={subcategory.id} value={subcategory.id}>
-        {subcategory.name}
-      </option>
-    ))}
-  </select>
+                      <FormField label="Alt Kategori">
+                        <select
+                          value={form.subcategoryId}
+                          onChange={(e) => updateForm("subcategoryId", e.target.value)}
+                          disabled={!form.categoryId || availableSubcategories.length === 0}
+                          className="form-input disabled:bg-gray-100 disabled:text-gray-400"
+                        >
+                          <option value="">Alt kategori seçin (isteğe bağlı)</option>
+                          {availableSubcategories.map((subcategory) => (
+                            <option key={subcategory.id} value={subcategory.id}>
+                              {subcategory.name}
+                            </option>
+                          ))}
+                        </select>
 
-  <p className="text-[11px] text-gray-400 mt-1">
-    Önce ana kategoriyi seçin. Alt kategoriler buna göre listelenir.
-  </p>
-</FormField>
+                        <p className="text-[11px] text-gray-400 mt-1">
+                          Önce ana kategoriyi seçin. Alt kategoriler buna göre listelenir.
+                        </p>
+                      </FormField>
                     </div>
                   </div>
 
                   <div className="border-t border-gray-100 pt-6">
                     <div className="flex items-center gap-2 mb-4">
-                      <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center text-sm font-bold">2</span>
+                      <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center text-sm font-bold">
+                        2
+                      </span>
                       <h3 className="font-semibold">Varyant ve Seçenekler</h3>
                     </div>
 
@@ -1092,7 +1083,9 @@ isActive: product.isActive,
 
                   <div className="border-t border-gray-100 pt-6">
                     <div className="flex items-center gap-2 mb-4">
-                      <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center text-sm font-bold">3</span>
+                      <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center text-sm font-bold">
+                        3
+                      </span>
                       <h3 className="font-semibold">Görsel ve Yayın Durumu</h3>
                     </div>
 
@@ -1134,11 +1127,35 @@ isActive: product.isActive,
                           className="w-5 h-5 accent-amber-600"
                         />
                       </label>
+
+                      {/* ÖNE ÇIKARMA AYARI */}
+                      <label className="flex items-center justify-between gap-4 p-4 rounded-xl border border-amber-100 bg-gradient-to-r from-amber-50 to-[#faf9f6] cursor-pointer hover:border-amber-300 transition">
+                        <div className="flex items-start gap-3">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-amber-600 shadow-sm">
+                            <span className="text-xl">★</span>
+                          </div>
+
+                          <div>
+                            <p className="text-sm font-semibold text-[#252525]">
+                              Ana sayfada öne çıkar
+                            </p>
+                            <p className="mt-1 text-xs leading-5 text-gray-500">
+                              Bu ürün ana sayfanın öne çıkan ürünler bölümünde gösterilir.
+                            </p>
+                          </div>
+                        </div>
+
+                        <input
+                          type="checkbox"
+                          checked={form.isFeatured}
+                          onChange={(e) => updateForm("isFeatured", e.target.checked)}
+                          className="h-5 w-5 shrink-0 accent-amber-600"
+                        />
+                      </label>
                     </div>
                   </div>
                 </div>
 
-                {/* PREVIEW */}
                 <aside className="lg:sticky lg:top-0 h-fit">
                   <div className="rounded-2xl border border-gray-100 bg-[#faf9f6] p-4">
                     <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4">
@@ -1154,9 +1171,7 @@ isActive: product.isActive,
                           className="w-full h-full object-cover"
                         />
                       ) : (
-                        <div className="text-6xl">
-                          {form.emoji || "🛍️"}
-                        </div>
+                        <div className="text-6xl">{form.emoji || "🛍️"}</div>
                       )}
                     </div>
 
@@ -1180,6 +1195,12 @@ isActive: product.isActive,
                           ? formatPrice(form.price.replace(",", "."))
                           : "0,00 ₺"}
                       </p>
+
+                      {form.isFeatured && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-700">
+                          ★ Ana Sayfada Öne Çıkan
+                        </span>
+                      )}
                     </div>
 
                     <div className="mt-4 pt-4 border-t border-gray-200 flex justify-between text-xs text-gray-500">
@@ -1214,7 +1235,6 @@ isActive: product.isActive,
                 </div>
               )}
 
-              {/* MODAL FOOTER */}
               <div className="sticky bottom-0 bg-white border-t border-gray-100 px-6 md:px-8 py-5 flex flex-col-reverse sm:flex-row justify-end gap-3">
                 <button
                   type="button"
@@ -1250,7 +1270,6 @@ isActive: product.isActive,
     </main>
   );
 }
-
 
 function StatCard({
   title,

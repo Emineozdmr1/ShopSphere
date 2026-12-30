@@ -1,46 +1,86 @@
 # ShopSphere
 
-A modern, minimal, and professional full-stack e-commerce platform.
+**A Modern Full-Stack E-Commerce Platform**
 
-## About the Project
+ShopSphere is a full-stack e-commerce application built to provide a modern, user-friendly, and secure online shopping experience. The platform features a multi-category storefront, customer account management, shopping cart, order workflows, and a comprehensive administrative dashboard.
 
-ShopSphere is a multi-category e-commerce platform designed to provide a modern and secure shopping experience.
+The project focuses on clean architecture, maintainable code, responsive design, and real-world e-commerce workflows.
 
-Users will be able to browse products, search by category, manage their cart and favorites, and place orders after creating an account.
+## Features
 
-The project is being developed with a focus on clean architecture, security, maintainability, and professional development practices.
-
-## Planned Features
-
-- Product listing and product details
-- Category-based browsing
-- Search and filtering
+### Customer Experience
+- Product browsing and detailed product pages
+- Women, men, and unisex product collections
+- Category and subcategory navigation
+- Product search, filtering, and sorting
+- Product variants such as colors and sizes
+- Shopping cart and favorites
 - User registration and authentication
-- Shopping cart
-- Favorites
-- Address management
-- Order creation and order history
-- Admin dashboard
+- Profile, address, and size preference management
+- Order placement and order history
+- Order cancellation based on store policies
+
+### Admin Dashboard
+- Store overview and statistics
 - Product and inventory management
-- Payment integration in a test environment
+- Category and subcategory management
+- Order management and status updates
+- Customer management
+- Sales reports and analytics
+- Store, shipping, and order settings
+- Store appearance management
 
-## Tech Stack
+### Backend & Security
+- RESTful API architecture
+- JWT authentication with HTTP-only cookies
+- Role-based authorization
+- Secure password hashing
+- Request rate limiting
+- CORS and origin validation
+- Server-side validation
+- Order idempotency protection
+- Order item snapshots for historical purchase accuracy
+- Relational database management with Prisma ORM
 
-- Next.js
+## Technology Stack
+
+### Frontend
+- Next.js 16
+- React
 - TypeScript
 - Tailwind CSS
-- shadcn/ui
+- Recharts
+
+### Backend
 - Node.js
 - Express.js
-- Prisma ORM
+- TypeScript
+- Prisma ORM 7
+- JSON Web Tokens (JWT)
+- bcryptjs
+
+### Database & Tools
 - PostgreSQL
-- Git and GitHub
-- Docker
+- Neon
+- Git
+- GitHub
+- Postman
 
-## Project Status
+## Architecture
 
-Planning and initial setup.
+ShopSphere follows a client-server architecture:
 
-## License
+- **Frontend:** Next.js application providing the customer-facing storefront and administrative interface.
+- **Backend:** Express.js REST API handling authentication, business logic, product operations, and order management.
+- **Database:** PostgreSQL database managed through Prisma ORM.
 
-MIT
+## Planned Improvements
+
+- Payment integration
+- Discount and coupon management
+- Promotional campaigns
+- Product reviews and ratings
+- Enhanced inventory management
+- Shipment tracking
+- Email notifications
+- Automated testing and monitoring

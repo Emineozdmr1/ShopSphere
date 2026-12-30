@@ -2370,14 +2370,6 @@ app.patch(
         "CANCELLED",
       ];
 
-      const allowedTransitions: Record<AdminOrderStatus, AdminOrderStatus[]> = {
-        PENDING: ["PROCESSING", "CANCELLED"],
-        PROCESSING: ["SHIPPED", "CANCELLED"],
-        SHIPPED: ["DELIVERED"],
-        DELIVERED: [],
-        CANCELLED: [],
-      };
-
       if (!Number.isInteger(orderId) || orderId <= 0) {
         return res.status(400).json({
           message: "Geçersiz sipariş numarası.",
@@ -2412,15 +2404,6 @@ app.patch(
         }
 
         const currentStatus = existingOrder.status as AdminOrderStatus;
-
-        const permittedStatuses = allowedTransitions[currentStatus] ?? [];
-
-        if (!permittedStatuses.includes(newStatus)) {
-          return {
-            type: "INVALID_TRANSITION" as const,
-            currentStatus,
-          };
-        }
 
         const updateResult = await tx.order.updateMany({
           where: {
@@ -2478,12 +2461,6 @@ app.patch(
       if (result.type === "NOT_FOUND") {
         return res.status(404).json({
           message: "Sipariş bulunamadı.",
-        });
-      }
-
-      if (result.type === "INVALID_TRANSITION") {
-        return res.status(400).json({
-          message: "Bu sipariş durumu değişikliğine izin verilmiyor.",
         });
       }
 

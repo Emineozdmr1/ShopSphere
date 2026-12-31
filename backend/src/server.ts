@@ -16,7 +16,8 @@ const loginLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: {
-    message: "Çok fazla giriş denemesi yaptınız. Lütfen 15 dakika sonra tekrar deneyin.",
+    message:
+      "Çok fazla giriş denemesi yaptınız. Lütfen 15 dakika sonra tekrar deneyin.",
   },
 });
 
@@ -26,7 +27,8 @@ const registerLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: {
-    message: "Çok fazla kayıt denemesi yaptınız. Lütfen 15 dakika sonra tekrar deneyin.",
+    message:
+      "Çok fazla kayıt denemesi yaptınız. Lütfen 15 dakika sonra tekrar deneyin.",
   },
 });
 const PORT = Number(process.env.PORT) || 4000;
@@ -509,14 +511,14 @@ app.get("/api/auth/me", async (req, res) => {
 
 // Çıkış yap
 app.post("/api/auth/logout", (_req, res) => {
- const isProduction = process.env.NODE_ENV === "production";
+  const isProduction = process.env.NODE_ENV === "production";
 
-res.clearCookie(COOKIE_NAME, {
-  httpOnly: true,
-  secure: isProduction,
-  sameSite: isProduction ? "none" : "lax",
-  path: "/",
-});
+  res.clearCookie(COOKIE_NAME, {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: isProduction ? "none" : "lax",
+    path: "/",
+  });
 
   res.status(200).json({
     message: "Başarıyla çıkış yapıldı.",
@@ -2421,7 +2423,8 @@ app.patch(
           };
         }
 
-        if (newStatus === "CANCELLED") {
+        if (currentStatus !== "CANCELLED" && newStatus === "CANCELLED") {
+          // Aktif sipariş iptal ediliyor: ürünleri stoğa geri ekle
           for (const item of existingOrder.items) {
             if (item.productId === null) {
               continue;
@@ -2439,9 +2442,32 @@ app.patch(
             });
 
             if (stockResult.count !== 1) {
-              throw new Error(
-                `Ürün stoğu güncellenemedi. Ürün ID: ${item.productId}`,
-              );
+              throw new Error(`STOCK_UPDATE_FAILED:${item.productId}`);
+            }
+          }
+        } else if (currentStatus === "CANCELLED" && newStatus !== "CANCELLED") {
+          // İptal edilmiş sipariş tekrar aktif ediliyor: stoktan yeniden düş
+          for (const item of existingOrder.items) {
+            if (item.productId === null) {
+              continue;
+            }
+
+            const stockResult = await tx.product.updateMany({
+              where: {
+                id: item.productId,
+                stock: {
+                  gte: item.quantity,
+                },
+              },
+              data: {
+                stock: {
+                  decrement: item.quantity,
+                },
+              },
+            });
+
+            if (stockResult.count !== 1) {
+              throw new Error(`INSUFFICIENT_STOCK:${item.productId}`);
             }
           }
         }
@@ -2475,8 +2501,18 @@ app.patch(
         message: "Sipariş durumu başarıyla güncellendi.",
         order: result.order,
       });
-    } catch (error) {
+     } catch (error) {
       console.error("Admin sipariş güncelleme hatası:", error);
+
+      if (
+        error instanceof Error &&
+        error.message.startsWith("INSUFFICIENT_STOCK:")
+      ) {
+        return res.status(400).json({
+          message:
+            "Sipariş tekrar aktif edilemedi. Ürünlerden en az birinin stoğu yetersiz.",
+        });
+      }
 
       return res.status(500).json({
         message: "Sipariş durumu güncellenemedi.",

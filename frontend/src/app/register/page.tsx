@@ -56,7 +56,7 @@ export default function RegisterPage() {
         return;
       }
 
-      router.push("/");
+      router.push("/login");
       router.refresh();
     } catch {
       setError(
